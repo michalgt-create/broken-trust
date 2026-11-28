@@ -34,6 +34,15 @@ body.running { cursor: none; }
   letter-spacing: 0.02em;
 }
 
+#total {
+  margin-top: 0.4vw;
+  font-size: 2.2vw;
+  font-weight: bold;
+  color: #F4F1E8;
+}
+
+#total:empty { display: none; }
+
 #count {
   margin-top: 0.6vw;
   font-size: 1.4vw;
