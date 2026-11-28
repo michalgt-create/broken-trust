@@ -8,14 +8,30 @@
 </head>
 <body>
   <!-- המיצב: מפה עם אור לכל קורבן מאז 2022 -->
-  <main id="stage">
-    <canvas id="map"></canvas>
-    <div id="year"></div>
-  </main>
+  <canvas id="map"></canvas>
 
-  <!-- מצלמת המחשב: מודדת את המרחק של הצופה. התמונה לא מוצגת ולא נשמרת -->
-  <video id="camera" autoplay playsinline muted hidden></video>
+  <div id="label">
+    <div id="year">לפני</div>
+    <div id="count"></div>
+  </div>
 
+  <!-- סימן שהמצלמה פעילה: הצופה יודע שהוא נמדד -->
+  <div id="camera-status"></div>
+
+  <!-- מסך פתיחה: לחיצה אחת מפעילה מסך מלא ומצלמה -->
+  <div id="start">
+    <h1>broken trust</h1>
+    <p>לחצו כדי להתחיל</p>
+    <p class="small">המצלמה מודדת כמה קרוב אתם עומדים. התמונה לא נשמרת.</p>
+  </div>
+
+  <!-- מצב כיול: לוחצים D -->
+  <div id="debug"></div>
+
+  <!-- מצלמת המחשב. התמונה לא מוצגת ולא נשמרת -->
+  <video id="camera" autoplay playsinline muted></video>
+
+  <script src="js/map-shape.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>
