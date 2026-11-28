@@ -48,6 +48,14 @@ body.running { cursor: none; }
   color: #8A8986;
 }
 
+#hint {
+  position: fixed;
+  bottom: 2.5vh;
+  left: 2.5vw;
+  font-size: 0.9vw;
+  color: #6E6D6A;
+}
+
 #start {
   position: fixed;
   inset: 0;
