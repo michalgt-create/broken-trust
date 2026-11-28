@@ -16,11 +16,11 @@
 // כשאין פנים בתמונה המפה במצב "לפני".
 // לכיול בחדר: לוחצים D, עומדים על כל סימון ברצפה ורושמים את המספר.
 const FACE_STEPS = {
-  "2022": 0.10,
-  "2023": 0.13,
-  "2024": 0.17,
-  "2025": 0.22,
-  "2026": 0.28,
+  "2022": 0.06,
+  "2023": 0.09,
+  "2024": 0.12,
+  "2025": 0.16,
+  "2026": 0.21,
 };
 
 // כמה זמן (באלפיות שנייה) הצופה צריך לעמוד במקום לפני שהשנה מתחלפת
@@ -155,8 +155,8 @@ function setState(index, instant = false) {
     c.from = brightness(c, now);
     c.to = target;
     // האורות לא כבים בבת אחת: כל אחד בזמן קצת אחר
-    c.start = instant ? 0 : now + Math.random() * 1400;
-    c.dur = instant ? 1 : 500;
+    c.start = instant ? 0 : now + Math.random() * 900;
+    c.dur = instant ? 1 : 350;
   });
 
   updateLabel();
@@ -305,8 +305,11 @@ function detectLoop() {
     if (biggest > 0) {
       lastFaceTime = now;
       faceSize = faceSize === 0 ? biggest : faceSize * 0.8 + biggest * 0.2;
-    } else if (now - lastFaceTime > 1000) {
-      faceSize = 0; // אין אף אחד מול המצלמה
+    } else if (now - lastFaceTime > 1500) {
+      // הפנים נעלמו מהתמונה.
+      // אם הן היו גדולות, הצופה כנראה קרוב מדי למצלמה: נשארים בשנה האחרונה.
+      // אם הן היו קטנות, הצופה יצא מהחדר: חוזרים ל"לפני".
+      if (faceSize < FACE_STEPS["2025"]) faceSize = 0;
     }
 
     const next = sizeToState(faceSize);
