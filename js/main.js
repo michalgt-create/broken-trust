@@ -1,44 +1,383 @@
 // Broken Trust
-// 1. טוען את data/data.json
-// 2. מצייר מפה עם אור לכל קורבן (סך הכול מאז 2022)
-// 3. בוחר שנה לפי מרחק הצופה מהמצלמה (גודל הפנים בתמונה)
-// 4. גיבוי: חיצים במקלדת בוחרים שנה
+// כל אור במפה הוא אדם שנרצח בחברה הערבית מאז 2022.
+// המפה מתחילה דולקת, וכל שנה מכבה את מי שנלקחו בה.
+// השנה נבחרת לפי המרחק של הצופה מהמצלמה: ככל שמתקרבים, כבים יותר אורות.
+//
+// מקשים:
+//   חץ ימינה / שמאלה  מעבר בין שנים ידנית (גיבוי למצלמה)
+//   C                 חזרה למצלמה אחרי שימוש בחיצים
+//   F                 מסך מלא
+//   D                 מצב כיול: מציג את גודל הפנים שהמצלמה מודדת
+
+// ---------- הגדרות שאפשר לשנות ----------
+
+// רוחב הפנים כחלק מרוחב התמונה (0 עד 1) שממנו מתחילה כל שנה.
+// פנים קטנות = הצופה רחוק. פנים גדולות = הצופה קרוב.
+// כשאין פנים בתמונה המפה במצב "לפני".
+// לכיול בחדר: לוחצים D, עומדים על כל סימון ברצפה ורושמים את המספר.
+const FACE_STEPS = {
+  "2022": 0.10,
+  "2023": 0.13,
+  "2024": 0.17,
+  "2025": 0.22,
+  "2026": 0.28,
+};
+
+// כמה זמן (באלפיות שנייה) הצופה צריך לעמוד במקום לפני שהשנה מתחלפת
+const STABLE_MS = 700;
+
+// צבעים
+const COLORS = {
+  background: "#141414",
+  mapBody: "#262626",
+  lit: [244, 241, 232],
+  dark: [58, 58, 58],
+};
+
+// נתוני גיבוי, למקרה שהקובץ data/data.json לא נטען (למשל כשפותחים את הקובץ ישירות מהמחשב)
+const FALLBACK_DATA = {
+  updated: "2026-11-14",
+  victims: { "2022": 116, "2023": 244, "2024": 230, "2025": 252, "2026": 201 },
+};
+
+// ---------- מצב ----------
 
 const STATES = ["לפני", "2022", "2023", "2024", "2025", "2026"];
-let data = null;
+let data = FALLBACK_DATA;
 let stateIndex = 0;
+let manual = false;
+let cells = [];
+let mapPath = null;
+let needsDraw = true;
+
+const canvas = document.getElementById("map");
+const ctx = canvas.getContext("2d");
+const yearEl = document.getElementById("year");
+const countEl = document.getElementById("count");
+const statusEl = document.getElementById("camera-status");
+const debugEl = document.getElementById("debug");
+const startEl = document.getElementById("start");
+const video = document.getElementById("camera");
+
+// ---------- דאטה ----------
 
 async function loadData() {
-  const res = await fetch("data/data.json");
-  data = await res.json();
-  render();
+  try {
+    const res = await fetch("data/data.json", { cache: "no-store" });
+    if (res.ok) data = await res.json();
+  } catch (e) {
+    console.warn("data.json לא נטען, משתמשים בנתוני הגיבוי", e);
+  }
+  buildGrid();
+  setState(stateIndex, true);
 }
 
-// כמה אורות יש בסך הכול, וכמה מהם עדיין דולקים במצב הנוכחי
-function counts() {
-  const years = Object.keys(data.victims);
-  const total = years.reduce((sum, y) => sum + data.victims[y], 0);
+function totalVictims() {
+  return Object.values(data.victims).reduce((a, b) => a + b, 0);
+}
+
+function darkCount(index) {
   let dark = 0;
-  for (let i = 1; i <= stateIndex; i++) dark += data.victims[STATES[i]];
-  return { total, lit: total - dark };
+  for (let i = 1; i <= index; i++) dark += data.victims[STATES[i]] || 0;
+  return dark;
 }
 
-function render() {
-  if (!data) return;
-  const { total, lit } = counts();
-  document.getElementById("year").textContent = STATES[stateIndex];
-  // TODO: לצייר על ה-canvas את המפה עם total סימנים, מתוכם lit דולקים
-  console.log(STATES[stateIndex], lit + " / " + total);
+// ---------- המפה ----------
+
+function buildGrid() {
+  const dpr = window.devicePixelRatio || 1;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  canvas.width = vw * dpr;
+  canvas.height = vh * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  // גודל ומיקום המפה על המסך
+  const aspect = MAP_SHAPE.aspect;
+  const w = Math.min(vw * 0.9, vh * 0.62 * aspect);
+  const h = w / aspect;
+  const x0 = (vw - w) / 2;
+  const y0 = vh * 0.42 - h / 2;
+
+  mapPath = new Path2D();
+  MAP_SHAPE.points.forEach(([px, py], i) => {
+    const x = x0 + px * w;
+    const y = y0 + py * h;
+    if (i === 0) mapPath.moveTo(x, y);
+    else mapPath.lineTo(x, y);
+  });
+  mapPath.closePath();
+
+  // בדיקת "האם הנקודה בתוך המפה" על קנבס נפרד בלי קנה מידה
+  const test = document.createElement("canvas").getContext("2d");
+  const inside = (x, y) => test.isPointInPath(mapPath, x, y);
+
+  // מחפשים מרווח שמכניס לפחות אור אחד לכל קורבן
+  const total = totalVictims();
+  let step = w / 30;
+  let found = [];
+  while (step > 2) {
+    found = [];
+    const dw = step * 0.31;
+    const dh = step * 0.11;
+    for (let y = y0 + step * 0.3; y < y0 + h; y += step * 0.55) {
+      for (let x = x0 + step / 2; x < x0 + w; x += step) {
+        if (inside(x - dw, y - dh) && inside(x + dw, y - dh) && inside(x - dw, y + dh) && inside(x + dw, y + dh)) {
+          found.push({ x, y });
+        }
+      }
+    }
+    if (found.length >= total) break;
+    step *= 0.97;
+  }
+
+  // סדר הכיבוי: פיזור אחיד על פני כל המפה (רצף יחס הזהב), לא לפי מקום
+  const phi = (Math.sqrt(5) - 1) / 2;
+  const order = found.map((_, i) => i).sort((a, b) => ((a * phi) % 1) - ((b * phi) % 1));
+  const dark = darkCount(stateIndex);
+  cells = order.slice(0, total).map((i, n) => {
+    const on = n < dark ? 0 : 1;
+    return { x: found[i].x, y: found[i].y, from: on, to: on, start: 0, dur: 1 };
+  });
+  cells.dw = step * 0.31;
+  cells.dh = step * 0.11;
+  needsDraw = true;
 }
 
-// גיבוי: חץ ימינה = קדימה בזמן, חץ שמאלה = אחורה. F = מסך מלא
+function setState(index, instant = false) {
+  stateIndex = Math.max(0, Math.min(STATES.length - 1, index));
+  const dark = darkCount(stateIndex);
+  const now = performance.now();
+
+  cells.forEach((c, n) => {
+    const target = n < dark ? 0 : 1;
+    if (target === c.to) return;
+    c.from = brightness(c, now);
+    c.to = target;
+    // האורות לא כבים בבת אחת: כל אחד בזמן קצת אחר
+    c.start = instant ? 0 : now + Math.random() * 1400;
+    c.dur = instant ? 1 : 500;
+  });
+
+  updateLabel();
+  needsDraw = true;
+}
+
+function brightness(c, now) {
+  const t = Math.min(1, Math.max(0, (now - c.start) / c.dur));
+  return c.from + (c.to - c.from) * t;
+}
+
+function mix(a, b, t) {
+  return a.map((v, i) => Math.round(v + (b[i] - v) * t));
+}
+
+function draw(now) {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  ctx.fillStyle = COLORS.background;
+  ctx.fillRect(0, 0, vw, vh);
+
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,0.6)";
+  ctx.shadowBlur = 30;
+  ctx.fillStyle = COLORS.mapBody;
+  ctx.fill(mapPath);
+  ctx.restore();
+
+  const { dw, dh } = cells;
+  let animating = false;
+
+  // שכבה 1: כל הסימנים
+  for (const c of cells) {
+    const b = brightness(c, now);
+    if (b !== c.to) animating = true;
+    const [r, g, bl] = mix(COLORS.dark, COLORS.lit, b);
+    ctx.fillStyle = `rgb(${r},${g},${bl})`;
+    ctx.beginPath();
+    ctx.roundRect(c.x - dw, c.y - dh, dw * 2, dh * 2, dh);
+    ctx.fill();
+  }
+
+  // שכבה 2: הילה עדינה סביב האורות הדולקים
+  ctx.save();
+  ctx.shadowColor = "rgba(255,248,230,0.55)";
+  ctx.shadowBlur = dw * 1.2;
+  for (const c of cells) {
+    const b = brightness(c, now);
+    if (b < 0.05) continue;
+    ctx.fillStyle = `rgba(255,250,240,${(0.5 * b).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.roundRect(c.x - dw, c.y - dh, dw * 2, dh * 2, dh);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  return animating;
+}
+
+function loop(now) {
+  if (needsDraw && mapPath) {
+    const animating = draw(now);
+    needsDraw = animating;
+  }
+  requestAnimationFrame(loop);
+}
+
+// ---------- טקסט ----------
+
+function formatDate(iso) {
+  const [y, m, d] = iso.split("-");
+  return `${Number(d)}.${Number(m)}.${y.slice(2)}`;
+}
+
+function updateLabel() {
+  const total = totalVictims();
+  const lit = total - darkCount(stateIndex);
+  const name = STATES[stateIndex];
+  yearEl.textContent = name;
+
+  if (stateIndex === 0) {
+    countEl.textContent = `${total.toLocaleString("en-US")} אורות. כל אור הוא אדם שנרצח מאז 2022.`;
+  } else {
+    let text = `${data.victims[name]} נרצחו ב-${name} · ${lit.toLocaleString("en-US")} אורות דולקים`;
+    if (name === "2026") text += ` · ספירה חיה, נכון ל-${formatDate(data.updated)}`;
+    countEl.textContent = text;
+  }
+}
+
+// ---------- מצלמה ----------
+
+let detector = null;
+let faceSize = 0;       // רוחב הפנים כחלק מרוחב התמונה, אחרי החלקה
+let lastFaceTime = 0;
+let candidate = 0;
+let candidateSince = 0;
+
+async function startCamera() {
+  try {
+    statusEl.textContent = "המצלמה נטענת…";
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "user", width: 640, height: 480 },
+      audio: false,
+    });
+    video.srcObject = stream;
+    await video.play();
+
+    const vision = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
+    const fileset = await vision.FilesetResolver.forVisionTasks(
+      "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+    );
+    detector = await vision.FaceDetector.createFromOptions(fileset, {
+      baseOptions: {
+        modelAssetPath:
+          "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite",
+      },
+      runningMode: "VIDEO",
+      minDetectionConfidence: 0.5,
+    });
+
+    updateStatus();
+    requestAnimationFrame(detectLoop);
+  } catch (e) {
+    console.warn("המצלמה לא זמינה", e);
+    detector = null;
+    statusEl.textContent = "המצלמה לא זמינה · חיצים במקלדת";
+  }
+}
+
+function sizeToState(size) {
+  let index = 0;
+  STATES.forEach((name, i) => {
+    if (i > 0 && size >= FACE_STEPS[name]) index = i;
+  });
+  return index;
+}
+
+function detectLoop() {
+  const now = performance.now();
+  if (detector && video.readyState >= 2) {
+    const result = detector.detectForVideo(video, now);
+    let biggest = 0;
+    for (const d of result.detections) {
+      biggest = Math.max(biggest, d.boundingBox.width / video.videoWidth);
+    }
+    if (biggest > 0) {
+      lastFaceTime = now;
+      faceSize = faceSize === 0 ? biggest : faceSize * 0.8 + biggest * 0.2;
+    } else if (now - lastFaceTime > 1000) {
+      faceSize = 0; // אין אף אחד מול המצלמה
+    }
+
+    const next = sizeToState(faceSize);
+    if (next !== candidate) {
+      candidate = next;
+      candidateSince = now;
+    }
+    if (!manual && candidate !== stateIndex && now - candidateSince > STABLE_MS) {
+      setState(candidate);
+    }
+    updateDebug(biggest);
+  }
+  requestAnimationFrame(detectLoop);
+}
+
+function updateStatus() {
+  if (manual) statusEl.textContent = "מצב ידני · C לחזרה למצלמה";
+  else if (detector) statusEl.textContent = "● המצלמה מודדת את המרחק שלך מהמסך";
+}
+
+function updateDebug(raw) {
+  if (debugEl.style.display !== "block") return;
+  const lines = [
+    `face (raw):      ${raw.toFixed(3)}`,
+    `face (smoothed): ${faceSize.toFixed(3)}`,
+    `state:           ${STATES[stateIndex]}${manual ? " (manual)" : ""}`,
+    "",
+    "thresholds:",
+    ...Object.entries(FACE_STEPS).map(([y, v]) => `  ${y}: ${v}`),
+  ];
+  debugEl.textContent = lines.join("\n");
+}
+
+// ---------- מקלדת ופתיחה ----------
+
+function start() {
+  if (startEl.style.display === "none") return;
+  startEl.style.display = "none";
+  document.body.classList.add("running");
+  document.documentElement.requestFullscreen?.().catch(() => {});
+  startCamera();
+}
+
+startEl.addEventListener("click", start);
+
 document.addEventListener("keydown", (e) => {
-  if (e.key === "ArrowRight") stateIndex = Math.min(stateIndex + 1, STATES.length - 1);
-  if (e.key === "ArrowLeft") stateIndex = Math.max(stateIndex - 1, 0);
-  if (e.key === "f") document.documentElement.requestFullscreen();
-  render();
+  if (startEl.style.display !== "none") {
+    start();
+    return;
+  }
+  if (e.code === "ArrowRight") {
+    manual = true;
+    setState(stateIndex + 1);
+  } else if (e.code === "ArrowLeft") {
+    manual = true;
+    setState(stateIndex - 1);
+  } else if (e.code === "KeyC") {
+    manual = false;
+  } else if (e.code === "KeyF") {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else document.documentElement.requestFullscreen();
+  } else if (e.code === "KeyD") {
+    debugEl.style.display = debugEl.style.display === "block" ? "none" : "block";
+    if (!detector) debugEl.textContent = "camera not running";
+  }
+  updateStatus();
 });
 
-// TODO: מצלמה. זיהוי פנים (MediaPipe Face Detection), וגודל הפנים קובע את stateIndex
+window.addEventListener("resize", () => {
+  buildGrid();
+});
 
 loadData();
+requestAnimationFrame(loop);
