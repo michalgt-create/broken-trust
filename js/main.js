@@ -54,6 +54,7 @@ const canvas = document.getElementById("map");
 const ctx = canvas.getContext("2d");
 const yearEl = document.getElementById("year");
 const countEl = document.getElementById("count");
+const totalEl = document.getElementById("total");
 const statusEl = document.getElementById("camera-status");
 const debugEl = document.getElementById("debug");
 const startEl = document.getElementById("start");
@@ -236,6 +237,10 @@ function updateLabel() {
   const lit = total - darkCount(stateIndex);
   const name = STATES[stateIndex];
   yearEl.textContent = name;
+
+  // הספירה המצטברת: כמה נרצחו מתחילת הספירה ועד השנה הנוכחית
+  const sinceStart = darkCount(stateIndex);
+  totalEl.textContent = stateIndex === 0 ? "" : `${sinceStart.toLocaleString("en-US")} נרצחו מאז 2022`;
 
   if (stateIndex === 0) {
     countEl.textContent = `${total.toLocaleString("en-US")} אורות. כל אור הוא אדם שנרצח מאז 2022.`;
