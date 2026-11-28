@@ -8,27 +8,87 @@ html, body {
   color: #F4F1E8;
   font-family: Arial, Helvetica, sans-serif;
   overflow: hidden;
-  cursor: none;
 }
 
-#stage {
-  width: 100vw;
-  height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
+body.running { cursor: none; }
 
 #map {
-  width: 90vw;
-  height: auto;
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+}
+
+#label {
+  position: fixed;
+  bottom: 6vh;
+  left: 0;
+  right: 0;
+  text-align: center;
+  pointer-events: none;
 }
 
 #year {
-  position: fixed;
-  bottom: 5vh;
-  left: 50%;
-  transform: translateX(-50%);
-  font-size: 4vw;
+  font-size: 5vw;
   font-weight: bold;
+  letter-spacing: 0.02em;
+}
+
+#count {
+  margin-top: 0.6vw;
+  font-size: 1.4vw;
+  color: #8A8986;
+}
+
+#camera-status {
+  position: fixed;
+  bottom: 2.5vh;
+  right: 2.5vw;
+  font-size: 0.9vw;
+  color: #8A8986;
+}
+
+#start {
+  position: fixed;
+  inset: 0;
+  background: #141414;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.2vw;
+  cursor: pointer;
+  z-index: 10;
+}
+
+#start h1 {
+  font-size: 8vw;
+  font-weight: bold;
+  color: #F4F1E8;
+}
+
+#start p { font-size: 1.6vw; color: #C9C7C1; }
+#start p.small { font-size: 1.1vw; color: #8A8986; }
+
+#debug {
+  position: fixed;
+  top: 2vh;
+  left: 2vw;
+  font-family: monospace;
+  font-size: 14px;
+  color: #F4F1E8;
+  background: rgba(0, 0, 0, 0.7);
+  padding: 10px 14px;
+  direction: ltr;
+  text-align: left;
+  white-space: pre;
+  display: none;
+}
+
+#camera {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
 }
