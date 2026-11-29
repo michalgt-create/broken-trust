@@ -49,6 +49,29 @@ body.running { cursor: none; }
   color: #8A8986;
 }
 
+#live {
+  display: none;
+  margin-top: 1.2vw;
+  font-size: 1.3vw;
+  color: #F4F1E8;
+}
+
+.live-dot {
+  display: inline-block;
+  width: 0.8vw;
+  height: 0.8vw;
+  margin-left: 0.5vw;
+  border-radius: 50%;
+  background: #F4F1E8;
+  vertical-align: middle;
+  animation: live-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes live-pulse {
+  0%, 100% { opacity: 1; box-shadow: 0 0 0.8vw rgba(244,241,232,0.9); }
+  50% { opacity: 0.25; box-shadow: none; }
+}
+
 #camera-status {
   position: fixed;
   bottom: 2.5vh;
