@@ -30,14 +30,23 @@ const STABLE_MS = 700;
 const COLORS = {
   background: "#141414",
   mapBody: "#262626",
-  lit: [244, 241, 232],
   dark: [58, 58, 58],
+  // צבע האור לפי מי שנרצח
+  man: [244, 241, 232],   // גברים: לבן
+  woman: [224, 178, 72],  // נשים: זהב
+  child: [57, 255, 20],   // ילדים עד גיל 12: ירוק זוהר, כמו מרקר
 };
+
+// האור של ילד גדול יותר: המשכיות ופוטנציאל גדול שנגדע
+const CHILD_SCALE = 1.4;
 
 // נתוני גיבוי, למקרה שהקובץ data/data.json לא נטען (למשל כשפותחים את הקובץ ישירות מהמחשב)
 const FALLBACK_DATA = {
   updated: "2026-11-14",
   victims: { "2022": 116, "2023": 244, "2024": 230, "2025": 252, "2026": 201 },
+  women: { "2022": 13, "2023": 24, "2024": 20, "2025": 23, "2026": 18 },
+  children_under_12: { "2022": 2, "2023": 4, "2024": 3, "2025": 4, "2026": 3 },
+  estimated: { women: ["2023", "2026"], children_under_12: ["2022", "2023", "2024", "2025", "2026"] },
 };
 
 // ---------- מצב ----------
@@ -136,13 +145,38 @@ function buildGrid() {
   const phi = (Math.sqrt(5) - 1) / 2;
   const order = found.map((_, i) => i).sort((a, b) => ((a * phi) % 1) - ((b * phi) % 1));
   const dark = darkCount(stateIndex);
+  const kinds = assignKinds();
   cells = order.slice(0, total).map((i, n) => {
     const on = n < dark ? 0 : 1;
-    return { x: found[i].x, y: found[i].y, from: on, to: on, start: 0, dur: 1 };
+    return { x: found[i].x, y: found[i].y, kind: kinds[n], from: on, to: on, start: 0, dur: 1 };
   });
   cells.dw = step * 0.31;
   cells.dh = step * 0.11;
   needsDraw = true;
+}
+
+// לכל אור נקבע מי הוא: גבר, אישה או ילד.
+// בתוך כל שנה, הנשים והילדים מפוזרים באופן שווה בין האורות של אותה שנה.
+function assignKinds() {
+  const kinds = [];
+  for (let i = 1; i < STATES.length; i++) {
+    const year = STATES[i];
+    const n = data.victims[year] || 0;
+    const children = Math.min(n, (data.children_under_12 || {})[year] || 0);
+    const women = Math.min(n - children, (data.women || {})[year] || 0);
+    const block = new Array(n).fill("man");
+    const place = (count, offset, kind) => {
+      for (let k = 0; k < count; k++) {
+        let pos = Math.floor(((k + offset) * n) / count);
+        while (block[pos % n] !== "man") pos++;
+        block[pos % n] = kind;
+      }
+    };
+    place(children, 0.5, "child");
+    place(women, 0.25, "woman");
+    kinds.push(...block);
+  }
+  return kinds;
 }
 
 function setState(index, instant = false) {
@@ -193,23 +227,26 @@ function draw(now) {
   for (const c of cells) {
     const b = brightness(c, now);
     if (b !== c.to) animating = true;
-    const [r, g, bl] = mix(COLORS.dark, COLORS.lit, b);
+    const s = c.kind === "child" ? CHILD_SCALE : 1;
+    const [r, g, bl] = mix(COLORS.dark, COLORS[c.kind], b);
     ctx.fillStyle = `rgb(${r},${g},${bl})`;
     ctx.beginPath();
-    ctx.roundRect(c.x - dw, c.y - dh, dw * 2, dh * 2, dh);
+    ctx.roundRect(c.x - dw * s, c.y - dh * s, dw * 2 * s, dh * 2 * s, dh * s);
     ctx.fill();
   }
 
-  // שכבה 2: הילה עדינה סביב האורות הדולקים
+  // שכבה 2: הילה עדינה סביב האורות הדולקים, בצבע של כל אור
   ctx.save();
-  ctx.shadowColor = "rgba(255,248,230,0.55)";
-  ctx.shadowBlur = dw * 1.2;
   for (const c of cells) {
     const b = brightness(c, now);
     if (b < 0.05) continue;
-    ctx.fillStyle = `rgba(255,250,240,${(0.5 * b).toFixed(3)})`;
+    const s = c.kind === "child" ? CHILD_SCALE : 1;
+    const [r, g, bl] = COLORS[c.kind];
+    ctx.shadowColor = `rgba(${r},${g},${bl},0.6)`;
+    ctx.shadowBlur = dw * (c.kind === "child" ? 2 : 1.2);
+    ctx.fillStyle = `rgba(${r},${g},${bl},${(0.5 * b).toFixed(3)})`;
     ctx.beginPath();
-    ctx.roundRect(c.x - dw, c.y - dh, dw * 2, dh * 2, dh);
+    ctx.roundRect(c.x - dw * s, c.y - dh * s, dw * 2 * s, dh * 2 * s, dh * s);
     ctx.fill();
   }
   ctx.restore();
@@ -232,7 +269,14 @@ function formatDate(iso) {
   return `${Number(d)}.${Number(m)}.${y.slice(2)}`;
 }
 
+function updateLegend() {
+  const est = data.estimated || {};
+  const any = Object.values(est).some((years) => years.length > 0);
+  document.getElementById("legend-note").textContent = any ? "* הערכה לפי המגמה. הנתון המדויק יושלם" : "";
+}
+
 function updateLabel() {
+  updateLegend();
   const total = totalVictims();
   const lit = total - darkCount(stateIndex);
   const name = STATES[stateIndex];
@@ -245,7 +289,13 @@ function updateLabel() {
   if (stateIndex === 0) {
     countEl.textContent = `${total.toLocaleString("en-US")} אורות. כל אור הוא אדם שנרצח מאז 2022.`;
   } else {
-    let text = `${data.victims[name]} נרצחו ב-${name} · ${lit.toLocaleString("en-US")} אורות דולקים`;
+    const est = data.estimated || {};
+    const star = (field) => ((est[field] || []).includes(name) ? "*" : "");
+    const women = (data.women || {})[name];
+    const kids = (data.children_under_12 || {})[name];
+    let text = `${data.victims[name]} נרצחו ב-${name}`;
+    if (women != null && kids != null) text += `, מתוכם ${women}${star("women")} נשים ו-${kids}${star("children_under_12")} ילדים`;
+    text += ` · ${lit.toLocaleString("en-US")} אורות דולקים`;
     if (name === "2026") text += ` · ספירה חיה, נכון ל-${formatDate(data.updated)}`;
     countEl.textContent = text;
   }
