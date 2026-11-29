@@ -36,9 +36,13 @@ const FLASH = {
   gap: 1200,     // הפסקה בין כמה רציחות אמיתיות שמגיעות יחד
 };
 
-// מצב הדמיה: פותחים את האתר עם ?demo בסוף הכתובת.
-// במצב הזה מוצגות ב"היום" רציחות מדומות, הבזק אחד כל 10 שניות, עד לחיבור למקור נתונים חי.
-const DEMO = new URLSearchParams(location.search).has("demo");
+// מצב הדמיה: עד שהעבודה מחוברת למקור נתונים חי, מוצגות ב"היום" רציחות מדומות,
+// הבזק אחד כל 10 שניות, ועל המסך כתוב "הדמיה".
+// כשמתחברים למקור נתונים חי, משנים את השורה הבאה ל-true וההדמיה נכבית.
+const LIVE_SOURCE_CONNECTED = false;
+// אפשר גם לכבות את ההדמיה בלי לשנות קוד: מוסיפים ?live בסוף הכתובת
+const params = new URLSearchParams(location.search);
+const DEMO = params.has("demo") || (!LIVE_SOURCE_CONNECTED && !params.has("live"));
 const DEMO_GAP_MS = 10000;
 // כל כמה זמן (באלפיות שנייה) האתר בודק אם התעדכן data.json
 const LIVE_CHECK_MS = 60 * 1000;
