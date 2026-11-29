@@ -87,6 +87,7 @@ const totalEl = document.getElementById("total");
 const liveEl = document.getElementById("live");
 const liveDateEl = document.getElementById("live-date");
 const demoNoteEl = document.getElementById("demo-note");
+const estimateNoteEl = document.getElementById("estimate-note");
 if (DEMO) document.getElementById("demo-tag").style.display = "block";
 const statusEl = document.getElementById("camera-status");
 const debugEl = document.getElementById("debug");
@@ -450,14 +451,10 @@ function formatDate(iso) {
   return `${Number(d)}.${Number(m)}.${y.slice(2)}`;
 }
 
-function updateLegend() {
-  const est = data.estimated || {};
-  const any = Object.values(est).some((years) => years.length > 0);
-  document.getElementById("legend-note").textContent = any ? "* הערכה לפי המגמה. הנתון המדויק יושלם" : "";
-}
+// המקרא בתוך המילים: כל מילה צבועה וזוהרת בצבע האור שהיא מתארת
+const word = (kind, text) => `<span class="w-${kind}">${text}</span>`;
 
 function updateLabel() {
-  updateLegend();
   const total = totalVictims();
   const lit = total - darkCount(stateIndex);
   const name = STATES[stateIndex];
@@ -467,18 +464,36 @@ function updateLabel() {
   const sinceStart = darkCount(stateIndex);
   totalEl.textContent = stateIndex === 0 ? "" : `${sinceStart.toLocaleString("en-US")} נרצחו מאז 2022`;
 
+  const est = data.estimated || {};
+  let usesEstimate = false;
+
   if (stateIndex === 0) {
-    countEl.textContent = `${total.toLocaleString("en-US")} אורות. כל אור הוא אדם שנרצח מאז 2022.`;
+    countEl.innerHTML =
+      `${total.toLocaleString("en-US")} אורות. כל אור הוא ${word("man", "גבר")}, ` +
+      `${word("woman", "אישה")} או ${word("child", "ילד")} שנרצחו מאז 2022.`;
   } else {
-    const est = data.estimated || {};
-    const star = (field) => ((est[field] || []).includes(name) ? "*" : "");
+    const star = (field) => {
+      const isEst = (est[field] || []).includes(name);
+      if (isEst) usesEstimate = true;
+      return isEst ? "*" : "";
+    };
+    const n = data.victims[name];
     const women = (data.women || {})[name];
     const kids = (data.children_under_12 || {})[name];
-    let text = `${data.victims[name]} נרצחו ב-${name}`;
-    if (women != null && kids != null) text += `, מתוכם ${women}${star("women")} נשים ו-${kids}${star("children_under_12")} ילדים`;
+    let text = `${n} נרצחו ב-${name}`;
+    if (women != null && kids != null) {
+      const wStar = star("women");
+      const kStar = star("children_under_12");
+      const men = n - women - kids;
+      const mStar = wStar || kStar ? "*" : "";
+      text +=
+        `: ${men}${mStar} ${word("man", "גברים")}, ${women}${wStar} ${word("woman", "נשים")}` +
+        ` ו-${kids}${kStar} ${word("child", "ילדים")}`;
+    }
     text += ` · ${lit.toLocaleString("en-US")} אורות דולקים`;
-    countEl.textContent = text;
+    countEl.innerHTML = text;
   }
+  estimateNoteEl.textContent = usesEstimate ? "* הערכה לפי המגמה, עד להשלמת הנתון המדויק" : "";
 
   // הדגשת הספירה החיה כשהצופה הגיע להיום
   const isToday = stateIndex === STATES.length - 1;
