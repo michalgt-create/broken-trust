@@ -8,6 +8,7 @@
 //   C                 חזרה למצלמה אחרי שימוש בחיצים
 //   F                 מסך מלא
 //   D                 מצב כיול: מציג את גודל הפנים שהמצלמה מודדת
+//   L                 בדיקה בלבד: מדמה דיווח על רצח חדש ב-2026 (לא נשמר בשום מקום)
 
 // ---------- הגדרות שאפשר לשנות ----------
 
@@ -22,6 +23,11 @@ const FACE_STEPS = {
   "2025": 0.16,
   "2026": 0.21,
 };
+
+// הספירה החיה של 2026: כל רצח חדש מדליק את אור הנרצח, ממתין 2 שניות, ומכבה אותו
+const PULSE = { rise: 400, hold: 2000, fall: 700, gap: 1200 };
+// כל כמה זמן (באלפיות שנייה) האתר בודק אם התעדכן data.json
+const LIVE_CHECK_MS = 60 * 1000;
 
 // כמה זמן (באלפיות שנייה) הצופה צריך לעמוד במקום לפני שהשנה מתחלפת
 const STABLE_MS = 700;
@@ -64,6 +70,8 @@ const ctx = canvas.getContext("2d");
 const yearEl = document.getElementById("year");
 const countEl = document.getElementById("count");
 const totalEl = document.getElementById("total");
+const liveEl = document.getElementById("live");
+const liveDateEl = document.getElementById("live-date");
 const statusEl = document.getElementById("camera-status");
 const debugEl = document.getElementById("debug");
 const startEl = document.getElementById("start");
@@ -196,11 +204,74 @@ function setState(index, instant = false) {
 
   updateLabel();
   needsDraw = true;
+  playPulses();
 }
 
 function brightness(c, now) {
+  // אור של רצח חדש: נדלק, נשאר דולק 2 שניות, וכבה
+  if (c.pulseStart && now >= c.pulseStart) {
+    const t = now - c.pulseStart;
+    const { rise, hold, fall } = PULSE;
+    if (t < rise) return t / rise;
+    if (t < rise + hold) return 1;
+    if (t < rise + hold + fall) return 1 - (t - rise - hold) / fall;
+    c.pulseStart = 0;
+  }
   const t = Math.min(1, Math.max(0, (now - c.start) / c.dur));
   return c.from + (c.to - c.from) * t;
+}
+
+function pulsing(c, now) {
+  return c.pulseStart && now < c.pulseStart + PULSE.rise + PULSE.hold + PULSE.fall;
+}
+
+// ---------- הספירה החיה ----------
+
+let pendingPulses = []; // אורות של נרצחים חדשים שעוד לא הוצגו לצופה
+
+// כשהצופה הגיע להיום (2026), כל אור חדש נדלק לשתי שניות, אחד אחרי השני
+function playPulses() {
+  if (stateIndex !== STATES.length - 1 || pendingPulses.length === 0) return;
+  const step = PULSE.rise + PULSE.hold + PULSE.fall + PULSE.gap;
+  const now = performance.now() + 1500;
+  pendingPulses.forEach((n, k) => {
+    if (cells[n]) cells[n].pulseStart = now + k * step;
+  });
+  pendingPulses = [];
+  needsDraw = true;
+}
+
+function addNewVictims(oldTotal) {
+  buildGrid();
+  setState(stateIndex, true);
+  for (let n = oldTotal; n < cells.length; n++) pendingPulses.push(n);
+  playPulses();
+}
+
+async function checkLive() {
+  try {
+    const res = await fetch("data/data.json?t=" + Date.now(), { cache: "no-store" });
+    if (!res.ok) return;
+    const fresh = await res.json();
+    if (JSON.stringify(fresh) === JSON.stringify(data)) return;
+    const oldTotal = totalVictims();
+    data = fresh;
+    if (totalVictims() > oldTotal) addNewVictims(oldTotal);
+    else {
+      buildGrid();
+      setState(stateIndex, true);
+    }
+  } catch (e) {
+    // אין רשת: ממשיכים עם הנתונים הקיימים
+  }
+}
+
+// בדיקה בלבד: מדמה דיווח על רצח חדש, בלי לשמור אותו
+function simulateNewVictim() {
+  const oldTotal = totalVictims();
+  data = JSON.parse(JSON.stringify(data));
+  data.victims["2026"] += 1;
+  addNewVictims(oldTotal);
 }
 
 function mix(a, b, t) {
@@ -226,8 +297,9 @@ function draw(now) {
   // שכבה 1: כל הסימנים
   for (const c of cells) {
     const b = brightness(c, now);
-    if (b !== c.to) animating = true;
-    const s = c.kind === "child" ? CHILD_SCALE : 1;
+    if (b !== c.to || pulsing(c, now)) animating = true;
+    // אור של רצח חדש בולט יותר בזמן שהוא דולק
+    const s = (c.kind === "child" ? CHILD_SCALE : 1) * (pulsing(c, now) ? 1 + 0.8 * b : 1);
     const [r, g, bl] = mix(COLORS.dark, COLORS[c.kind], b);
     ctx.fillStyle = `rgb(${r},${g},${bl})`;
     ctx.beginPath();
@@ -240,10 +312,11 @@ function draw(now) {
   for (const c of cells) {
     const b = brightness(c, now);
     if (b < 0.05) continue;
-    const s = c.kind === "child" ? CHILD_SCALE : 1;
+    // אור של רצח חדש בולט יותר בזמן שהוא דולק
+    const s = (c.kind === "child" ? CHILD_SCALE : 1) * (pulsing(c, now) ? 1 + 0.8 * b : 1);
     const [r, g, bl] = COLORS[c.kind];
     ctx.shadowColor = `rgba(${r},${g},${bl},0.6)`;
-    ctx.shadowBlur = dw * (c.kind === "child" ? 2 : 1.2);
+    ctx.shadowBlur = dw * (pulsing(c, now) ? 4 : c.kind === "child" ? 2 : 1.2);
     ctx.fillStyle = `rgba(${r},${g},${bl},${(0.5 * b).toFixed(3)})`;
     ctx.beginPath();
     ctx.roundRect(c.x - dw * s, c.y - dh * s, dw * 2 * s, dh * 2 * s, dh * s);
@@ -296,9 +369,13 @@ function updateLabel() {
     let text = `${data.victims[name]} נרצחו ב-${name}`;
     if (women != null && kids != null) text += `, מתוכם ${women}${star("women")} נשים ו-${kids}${star("children_under_12")} ילדים`;
     text += ` · ${lit.toLocaleString("en-US")} אורות דולקים`;
-    if (name === "2026") text += ` · ספירה חיה, נכון ל-${formatDate(data.updated)}`;
     countEl.textContent = text;
   }
+
+  // הדגשת הספירה החיה כשהצופה הגיע להיום
+  const isToday = stateIndex === STATES.length - 1;
+  liveEl.style.display = isToday ? "block" : "none";
+  liveDateEl.textContent = formatDate(data.updated);
 }
 
 // ---------- מצלמה ----------
@@ -426,6 +503,8 @@ document.addEventListener("keydown", (e) => {
   } else if (e.code === "KeyF") {
     if (document.fullscreenElement) document.exitFullscreen();
     else document.documentElement.requestFullscreen();
+  } else if (e.code === "KeyL") {
+    simulateNewVictim();
   } else if (e.code === "KeyD") {
     debugEl.style.display = debugEl.style.display === "block" ? "none" : "block";
     if (!detector) debugEl.textContent = "camera not running";
@@ -438,4 +517,5 @@ window.addEventListener("resize", () => {
 });
 
 loadData();
+setInterval(checkLive, LIVE_CHECK_MS);
 requestAnimationFrame(loop);
