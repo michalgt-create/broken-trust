@@ -25,8 +25,21 @@ const FACE_STEPS = {
   "2026": 0.21,
 };
 
-// הספירה החיה של 2026: כל רצח חדש מדליק את אור הנרצח, ממתין 2 שניות, ומכבה אותו
-const PULSE = { rise: 400, hold: 2000, fall: 700, gap: 1200 };
+// הספירה החיה של היום: כל רצח חדש מדליק את אור הנרצח בהבזק, ממתין 2 שניות, ומכבה אותו.
+// ההבזק שונה מהאורות שכבו עד 2026: נדלק בבת אחת, מתנפח, שולח גל הדף על המפה, ומשאיר גחלת.
+const FLASH = {
+  rise: 60,      // נדלק כמעט מיד
+  hold: 2000,    // דולק שתי שניות
+  fall: 300,     // כבה מהר
+  ember: 4000,   // גחלת עמומה שנשארת אחרי הכיבוי
+  ring: 1800,    // משך גל ההדף
+  gap: 1200,     // הפסקה בין כמה רציחות אמיתיות שמגיעות יחד
+};
+
+// מצב הדמיה: פותחים את האתר עם ?demo בסוף הכתובת.
+// במצב הזה מוצגות ב"היום" רציחות מדומות, הבזק אחד כל 10 שניות, עד לחיבור למקור נתונים חי.
+const DEMO = new URLSearchParams(location.search).has("demo");
+const DEMO_GAP_MS = 10000;
 // כל כמה זמן (באלפיות שנייה) האתר בודק אם התעדכן data.json
 const LIVE_CHECK_MS = 60 * 1000;
 
@@ -73,6 +86,8 @@ const countEl = document.getElementById("count");
 const totalEl = document.getElementById("total");
 const liveEl = document.getElementById("live");
 const liveDateEl = document.getElementById("live-date");
+const demoNoteEl = document.getElementById("demo-note");
+if (DEMO) document.getElementById("demo-tag").style.display = "block";
 const statusEl = document.getElementById("camera-status");
 const debugEl = document.getElementById("debug");
 const startEl = document.getElementById("start");
@@ -205,41 +220,39 @@ function setState(index, instant = false) {
 
   updateLabel();
   needsDraw = true;
+  if (!isToday()) nextDemoAt = 0;
   playPulses();
 }
 
 function brightness(c, now) {
-  // אור של רצח חדש: נדלק, נשאר דולק 2 שניות, וכבה
-  if (c.pulseStart && now >= c.pulseStart) {
-    const t = now - c.pulseStart;
-    const { rise, hold, fall } = PULSE;
-    if (t < rise) return t / rise;
-    if (t < rise + hold) return 1;
-    if (t < rise + hold + fall) return 1 - (t - rise - hold) / fall;
-    c.pulseStart = 0;
-  }
   const t = Math.min(1, Math.max(0, (now - c.start) / c.dur));
   return c.from + (c.to - c.from) * t;
 }
 
-function pulsing(c, now) {
-  return c.pulseStart && now < c.pulseStart + PULSE.rise + PULSE.hold + PULSE.fall;
+// ---------- הספירה החיה וההבזקים ----------
+
+let flashes = [];       // הבזקים פעילים: { x, y, kind, start }
+let pendingPulses = []; // אורות של נרצחים חדשים שעוד לא הוצגו לצופה
+let nextDemoAt = 0;
+
+const flashLength = () => FLASH.rise + FLASH.hold + FLASH.fall;
+const isToday = () => stateIndex === STATES.length - 1;
+
+function addFlash(x, y, kind, start) {
+  flashes.push({ x, y, kind, start });
+  needsDraw = true;
 }
 
-// ---------- הספירה החיה ----------
-
-let pendingPulses = []; // אורות של נרצחים חדשים שעוד לא הוצגו לצופה
-
-// כשהצופה הגיע להיום (2026), כל אור חדש נדלק לשתי שניות, אחד אחרי השני
+// כשהצופה הגיע להיום, כל אור חדש מבזיק, אחד אחרי השני
 function playPulses() {
-  if (stateIndex !== STATES.length - 1 || pendingPulses.length === 0) return;
-  const step = PULSE.rise + PULSE.hold + PULSE.fall + PULSE.gap;
-  const now = performance.now() + 1500;
+  if (!isToday() || pendingPulses.length === 0) return;
+  const step = flashLength() + FLASH.gap;
+  const start = performance.now() + 1500;
   pendingPulses.forEach((n, k) => {
-    if (cells[n]) cells[n].pulseStart = now + k * step;
+    const c = cells[n];
+    if (c) addFlash(c.x, c.y, c.kind, start + k * step);
   });
   pendingPulses = [];
-  needsDraw = true;
 }
 
 function addNewVictims(oldTotal) {
@@ -247,6 +260,20 @@ function addNewVictims(oldTotal) {
   setState(stateIndex, true);
   for (let n = oldTotal; n < cells.length; n++) pendingPulses.push(n);
   playPulses();
+}
+
+// מצב הדמיה: רצח מדומה כל 10 שניות, רק כשהצופה נמצא בהיום
+function demoTick() {
+  if (!DEMO || !isToday() || cells.length === 0) return;
+  const now = performance.now();
+  if (nextDemoAt === 0) nextDemoAt = now + 1500;
+  if (now < nextDemoAt) return;
+  const c = cells[Math.floor(Math.random() * cells.length)];
+  // סוג מדומה לפי היחס בנתונים: כ-9% נשים, כ-1.5% ילדים
+  const r = Math.random();
+  const kind = r < 0.015 ? "child" : r < 0.105 ? "woman" : "man";
+  addFlash(c.x, c.y, kind, now);
+  nextDemoAt = now + flashLength() + DEMO_GAP_MS;
 }
 
 async function checkLive() {
@@ -279,6 +306,23 @@ function mix(a, b, t) {
   return a.map((v, i) => Math.round(v + (b[i] - v) * t));
 }
 
+function flashState(f, now) {
+  const t = now - f.start;
+  const { rise, hold, fall, ember } = FLASH;
+  if (t < 0) return null;
+  if (t < rise) return { t, b: t / rise, s: 1 + 1.6 * (t / rise), hot: true };
+  if (t < rise + hold) return { t, b: 1, s: 2.6 - 0.6 * ((t - rise) / hold), hot: true };
+  if (t < rise + hold + fall) {
+    const k = (t - rise - hold) / fall;
+    return { t, b: 1 - k, s: 2 - k, hot: true };
+  }
+  if (t < rise + hold + fall + ember) {
+    const k = (t - rise - hold - fall) / ember;
+    return { t, b: 0.3 * (1 - k), s: 1, hot: false }; // גחלת
+  }
+  return { t, done: true };
+}
+
 function draw(now) {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
@@ -295,12 +339,31 @@ function draw(now) {
   const { dw, dh } = cells;
   let animating = false;
 
+  // הבזקים פעילים
+  flashes = flashes.filter((f) => !(flashState(f, now) || {}).done);
+  const active = flashes.map((f) => ({ f, st: flashState(f, now) })).filter((a) => a.st);
+  if (flashes.length) animating = true;
+  const ringMax = vw * 0.6;
+
+  // גל ההדף: אורות כבויים שהגל עובר דרכם מהבהבים לרגע
+  const ringBoost = (c) => {
+    let boost = 0;
+    for (const { f, st } of active) {
+      if (st.t > FLASH.ring) continue;
+      const p = st.t / FLASH.ring;
+      const d = Math.hypot(c.x - f.x, c.y - f.y);
+      const band = dw * 4;
+      boost += Math.max(0, 1 - Math.abs(d - p * ringMax) / band) * (1 - p) * 0.45;
+    }
+    return Math.min(1, boost);
+  };
+
   // שכבה 1: כל הסימנים
   for (const c of cells) {
-    const b = brightness(c, now);
-    if (b !== c.to || pulsing(c, now)) animating = true;
-    // אור של רצח חדש בולט יותר בזמן שהוא דולק
-    const s = (c.kind === "child" ? CHILD_SCALE : 1) * (pulsing(c, now) ? 1 + 0.8 * b : 1);
+    const b0 = brightness(c, now);
+    if (b0 !== c.to) animating = true;
+    const b = Math.min(1, b0 + (active.length ? ringBoost(c) : 0));
+    const s = c.kind === "child" ? CHILD_SCALE : 1;
     const [r, g, bl] = mix(COLORS.dark, COLORS[c.kind], b);
     ctx.fillStyle = `rgb(${r},${g},${bl})`;
     ctx.beginPath();
@@ -313,11 +376,10 @@ function draw(now) {
   for (const c of cells) {
     const b = brightness(c, now);
     if (b < 0.05) continue;
-    // אור של רצח חדש בולט יותר בזמן שהוא דולק
-    const s = (c.kind === "child" ? CHILD_SCALE : 1) * (pulsing(c, now) ? 1 + 0.8 * b : 1);
+    const s = c.kind === "child" ? CHILD_SCALE : 1;
     const [r, g, bl] = COLORS[c.kind];
     ctx.shadowColor = `rgba(${r},${g},${bl},0.6)`;
-    ctx.shadowBlur = dw * (pulsing(c, now) ? 4 : c.kind === "child" ? 2 : 1.2);
+    ctx.shadowBlur = dw * (c.kind === "child" ? 2 : 1.2);
     ctx.fillStyle = `rgba(${r},${g},${bl},${(0.5 * b).toFixed(3)})`;
     ctx.beginPath();
     ctx.roundRect(c.x - dw * s, c.y - dh * s, dw * 2 * s, dh * 2 * s, dh * s);
@@ -325,10 +387,55 @@ function draw(now) {
   }
   ctx.restore();
 
+  // שכבה 3: ההבזקים של היום
+  for (const { f, st } of active) {
+    const [r, g, bl] = COLORS[f.kind];
+
+    // טבעת גל ההדף, בתוך גבולות המפה
+    if (st.t < FLASH.ring) {
+      const p = st.t / FLASH.ring;
+      ctx.save();
+      ctx.clip(mapPath);
+      ctx.strokeStyle = `rgba(${r},${g},${bl},${(0.35 * (1 - p)).toFixed(3)})`;
+      ctx.lineWidth = dw * 0.8;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, p * ringMax, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // הילה רחבה סביב ההבזק
+    if (st.hot) {
+      const radius = dw * 7 * st.s;
+      const halo = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, radius);
+      halo.addColorStop(0, `rgba(${r},${g},${bl},${(0.55 * st.b).toFixed(3)})`);
+      halo.addColorStop(1, `rgba(${r},${g},${bl},0)`);
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // האור עצמו: מתנפח, עם ליבה לבנה-לוהטת
+    const k = f.kind === "child" ? CHILD_SCALE : 1;
+    const s = st.s * k;
+    const core = st.hot ? mix([r, g, bl], [255, 255, 255], 0.5 * st.b) : [r, g, bl];
+    ctx.save();
+    ctx.shadowColor = `rgba(${r},${g},${bl},${st.b.toFixed(3)})`;
+    ctx.shadowBlur = dw * (st.hot ? 8 : 2) * st.b;
+    ctx.fillStyle = `rgba(${core[0]},${core[1]},${core[2]},${Math.min(1, st.b * 1.2).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.roundRect(f.x - dw * s, f.y - dh * s, dw * 2 * s, dh * 2 * s, dh * s);
+    ctx.fill();
+    ctx.fill(); // פעמיים, כדי שההילה תהיה חזקה יותר
+    ctx.restore();
+  }
+
   return animating;
 }
 
 function loop(now) {
+  demoTick();
   if (needsDraw && mapPath) {
     const animating = draw(now);
     needsDraw = animating;
@@ -377,6 +484,7 @@ function updateLabel() {
   const isToday = stateIndex === STATES.length - 1;
   liveEl.style.display = isToday ? "block" : "none";
   liveDateEl.textContent = formatDate(data.updated);
+  demoNoteEl.style.display = DEMO && isToday ? "block" : "none";
 }
 
 // ---------- מצלמה ----------
@@ -458,6 +566,7 @@ async function startCamera() {
     statusEl.textContent = "המצלמה לא מגיבה. סגרו תוכנות אחרות שמשתמשות במצלמה ולחצו R · או חיצים במקלדת";
   }
   cameraBusy = false;
+  if (video.srcObject) updateStatus();
 }
 
 function sizeToState(size) {
