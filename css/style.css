@@ -72,6 +72,27 @@ body.running { cursor: none; }
   50% { opacity: 0.25; box-shadow: none; }
 }
 
+#demo-note {
+  display: none;
+  margin-top: 0.6vw;
+  font-size: 1.1vw;
+  color: #E0B248;
+}
+
+#demo-tag {
+  display: none;
+  position: fixed;
+  top: 3vh;
+  left: 2.5vw;
+  padding: 0.3vw 0.9vw;
+  border: 1px solid #E0B248;
+  border-radius: 0.3vw;
+  font-size: 1vw;
+  font-weight: bold;
+  color: #E0B248;
+  letter-spacing: 0.05em;
+}
+
 #camera-status {
   position: fixed;
   bottom: 2.5vh;
