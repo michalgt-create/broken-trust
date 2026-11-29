@@ -64,6 +64,10 @@ const COLORS = {
 // האור של ילד גדול יותר: המשכיות ופוטנציאל גדול שנגדע
 const CHILD_SCALE = 1.4;
 
+// תבליט: כמה האור בולט כשהוא דולק, וכמה הוא שוקע כשהוא כבה (ביחס לגובה הסימן).
+// ילד בולט הכי גבוה ומשאיר את השקע הכי עמוק.
+const RELIEF = { raise: 0.9, sink: 0.6, childRaise: 1.8, childSink: 1.1 };
+
 // נתוני גיבוי, למקרה שהקובץ data/data.json לא נטען (למשל כשפותחים את הקובץ ישירות מהמחשב)
 const FALLBACK_DATA = {
   updated: "2026-11-14",
@@ -363,17 +367,70 @@ function draw(now) {
     return Math.min(1, boost);
   };
 
-  // שכבה 1: כל הסימנים
+  // שכבה 1: כל הסימנים, בתבליט.
+  // אור דולק בולט מהמשטח (ילד בולט הכי הרבה). אור שכבה נלחץ פנימה ונשאר שקוע.
+  // האור מגיע מלמעלה-שמאל: קו אור בקצה העליון, צל וצד כהה למטה-ימין.
+  // על מקרן צללים כהים כמעט לא נראים, ולכן העומק נשען בעיקר על קווי האור.
   for (const c of cells) {
     const b0 = brightness(c, now);
     if (b0 !== c.to) animating = true;
     const b = Math.min(1, b0 + (active.length ? ringBoost(c) : 0));
-    const s = c.kind === "child" ? CHILD_SCALE : 1;
+    const child = c.kind === "child";
+    const s = child ? CHILD_SCALE : 1;
+    const w = dw * s, h = dh * s;
+    // גובה: מ-שקוע (שלילי) עד בולט (חיובי), לפי מצב האור
+    const raise = dh * (child ? RELIEF.childRaise : RELIEF.raise);
+    const sink = dh * (child ? RELIEF.childSink : RELIEF.sink);
+    const z = -sink + (raise + sink) * b0;
     const [r, g, bl] = mix(COLORS.dark, COLORS[c.kind], b);
+
+    if (z > 0.2) {
+      // צל על המשטח
+      ctx.fillStyle = `rgba(0,0,0,${(0.5 * Math.min(1, z / raise)).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.roundRect(c.x - w + z * 0.7, c.y - h + z * 1.1, w * 2, h * 2, h);
+      ctx.fill();
+      // דופן: גרסה כהה של האריח, מתחת לפני השטח
+      const side = mix([r, g, bl], [0, 0, 0], 0.55);
+      ctx.fillStyle = `rgb(${side[0]},${side[1]},${side[2]})`;
+      ctx.beginPath();
+      ctx.roundRect(c.x - w, c.y - h + z * 0.5, w * 2, h * 2, h);
+      ctx.fill();
+    }
+
+    // פני האריח, מורמים לפי הגובה
+    const lift = Math.max(0, z) * 0.5;
+    const top = c.y - h - lift;
     ctx.fillStyle = `rgb(${r},${g},${bl})`;
     ctx.beginPath();
-    ctx.roundRect(c.x - dw * s, c.y - dh * s, dw * 2 * s, dh * 2 * s, dh * s);
+    ctx.roundRect(c.x - w, top, w * 2, h * 2, h);
     ctx.fill();
+
+    if (z > 0.2) {
+      // קו אור בקצה העליון: מה שמוכר את הבליטה על מקרן
+      ctx.strokeStyle = `rgba(255,255,255,${(0.55 * Math.min(1, z / raise)).toFixed(3)})`;
+      ctx.lineWidth = Math.max(1, h * 0.35);
+      ctx.beginPath();
+      ctx.moveTo(c.x - w + h, top + ctx.lineWidth / 2);
+      ctx.lineTo(c.x + w - h, top + ctx.lineWidth / 2);
+      ctx.stroke();
+    } else if (z < -0.2) {
+      // שקע: צל פנימי בקצה העליון, ושוליים מוארים בקצה התחתון
+      const depth = Math.min(1, -z / sink);
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(c.x - w, top, w * 2, h * 2, h);
+      ctx.clip();
+      ctx.fillStyle = `rgba(0,0,0,${(0.6 * depth).toFixed(3)})`;
+      ctx.fillRect(c.x - w, top, w * 2, h * 0.9);
+      ctx.restore();
+      ctx.strokeStyle = `rgba(255,255,255,${(0.12 * depth).toFixed(3)})`;
+      ctx.lineWidth = Math.max(1, h * 0.25);
+      ctx.beginPath();
+      ctx.moveTo(c.x - w + h, top + h * 2 + ctx.lineWidth / 2);
+      ctx.lineTo(c.x + w - h, top + h * 2 + ctx.lineWidth / 2);
+      ctx.stroke();
+    }
   }
 
   // שכבה 2: הילה עדינה סביב האורות הדולקים, בצבע של כל אור
@@ -385,9 +442,10 @@ function draw(now) {
     const [r, g, bl] = COLORS[c.kind];
     ctx.shadowColor = `rgba(${r},${g},${bl},0.6)`;
     ctx.shadowBlur = dw * (c.kind === "child" ? 2 : 1.2);
-    ctx.fillStyle = `rgba(${r},${g},${bl},${(0.5 * b).toFixed(3)})`;
+    ctx.fillStyle = `rgba(${r},${g},${bl},${(0.25 * b).toFixed(3)})`;
+    const lift = dh * (c.kind === "child" ? RELIEF.childRaise : RELIEF.raise) * b * 0.5;
     ctx.beginPath();
-    ctx.roundRect(c.x - dw * s, c.y - dh * s, dw * 2 * s, dh * 2 * s, dh * s);
+    ctx.roundRect(c.x - dw * s, c.y - dh * s - lift, dw * 2 * s, dh * 2 * s, dh * s);
     ctx.fill();
   }
   ctx.restore();
@@ -421,16 +479,24 @@ function draw(now) {
       ctx.fill();
     }
 
-    // האור עצמו: מתנפח, עם ליבה לבנה-לוהטת
+    // האור עצמו: מתנפח ומתרומם לעבר הצופה, עם ליבה לבנה-לוהטת
     const k = f.kind === "child" ? CHILD_SCALE : 1;
     const s = st.s * k;
+    // ההתרוממות: ככל שהאריח גדל, הצל שלו מתרחק. בכיבוי הוא נופל בחזרה ונלחץ לשקע
+    const rise = st.hot ? Math.max(0, st.s - 1) * dh * 3 : 0;
+    if (rise > 0) {
+      ctx.fillStyle = `rgba(0,0,0,${(0.55 * st.b).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.roundRect(f.x - dw * s + rise * 0.7, f.y - dh * s + rise * 1.1, dw * 2 * s, dh * 2 * s, dh * s);
+      ctx.fill();
+    }
     const core = st.hot ? mix([r, g, bl], [255, 255, 255], 0.5 * st.b) : [r, g, bl];
     ctx.save();
     ctx.shadowColor = `rgba(${r},${g},${bl},${st.b.toFixed(3)})`;
     ctx.shadowBlur = dw * (st.hot ? 8 : 2) * st.b;
     ctx.fillStyle = `rgba(${core[0]},${core[1]},${core[2]},${Math.min(1, st.b * 1.2).toFixed(3)})`;
     ctx.beginPath();
-    ctx.roundRect(f.x - dw * s, f.y - dh * s, dw * 2 * s, dh * 2 * s, dh * s);
+    ctx.roundRect(f.x - dw * s, f.y - dh * s - rise * 0.5, dw * 2 * s, dh * 2 * s, dh * s);
     ctx.fill();
     ctx.fill(); // פעמיים, כדי שההילה תהיה חזקה יותר
     ctx.restore();
