@@ -57,6 +57,41 @@ body.running { cursor: none; }
   color: #8A8986;
 }
 
+#legend {
+  position: fixed;
+  top: 3vh;
+  right: 2.5vw;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.4vw 1.6vw;
+  font-size: 1vw;
+  color: #C9C7C1;
+  max-width: 40vw;
+}
+
+#legend span { display: inline-flex; align-items: center; gap: 0.5vw; }
+
+.dot {
+  display: inline-block;
+  width: 1.6vw;
+  height: 0.55vw;
+  border-radius: 0.3vw;
+}
+
+.dot.man { background: #F4F1E8; box-shadow: 0 0 0.5vw rgba(244,241,232,0.6); }
+.dot.woman { background: #E0B248; box-shadow: 0 0 0.5vw rgba(224,178,72,0.6); }
+.dot.child { background: #39FF14; box-shadow: 0 0 0.7vw rgba(57,255,20,0.7); width: 2.2vw; height: 0.77vw; }
+
+#legend-note {
+  flex-basis: 100%;
+  text-align: right;
+  font-size: 0.8vw;
+  color: #8A8986;
+}
+
+#legend-note:empty { display: none; }
+
 #hint {
   position: fixed;
   bottom: 2.5vh;
