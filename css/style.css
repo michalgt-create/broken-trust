@@ -94,9 +94,10 @@ body.running { cursor: none; }
 }
 
 /* המקרא נמצא בתוך המילים עצמן: כל מילה זוהרת בצבע האור שהיא מתארת */
-.w-man   { color: #F4F1E8; text-shadow: 0 0 0.6vw rgba(244, 241, 232, 0.8); }
-.w-woman { color: #E0B248; text-shadow: 0 0 0.6vw rgba(224, 178, 72, 0.8); }
-.w-child { color: #39FF14; text-shadow: 0 0 0.8vw rgba(57, 255, 20, 0.9); font-weight: bold; }
+/* עמום ושקט: רק רמז של צבע, בלי זוהר */
+.w-man   { color: #A8A6A0; }
+.w-woman { color: #9C7F3E; }
+.w-child { color: #4E9A3A; }
 
 #estimate-note {
   margin-top: 0.4vw;
