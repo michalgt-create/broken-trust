@@ -8,6 +8,7 @@
 //   C                 חזרה למצלמה אחרי שימוש בחיצים
 //   F                 מסך מלא
 //   D                 מצב כיול: מציג את גודל הפנים שהמצלמה מודדת
+//   R                 ניסיון חוזר להפעיל את המצלמה
 //   L                 בדיקה בלבד: מדמה דיווח על רצח חדש ב-2026 (לא נשמר בשום מקום)
 
 // ---------- הגדרות שאפשר לשנות ----------
@@ -386,36 +387,77 @@ let lastFaceTime = 0;
 let candidate = 0;
 let candidateSince = 0;
 
+// מצלמות וירטואליות (כמו של משקפי Meta Quest) לא מצלמות את החדר, ולכן מדלגים עליהן
+const VIRTUAL_CAMERA = /quest|oculus|virtual|obs|snap|droidcam|xsplit/i;
+const CAMERA_TIMEOUT_MS = 8000;
+let detectLoopRunning = false;
+let cameraBusy = false;
+
+function withTimeout(promise, ms) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), ms)),
+  ]);
+}
+
+// מנסה לפתוח מצלמה אמיתית. אם מצלמה לא עונה תוך 8 שניות, עוברים לבאה בתור
+async function openCamera() {
+  const devices = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput");
+  const real = devices.filter((d) => !VIRTUAL_CAMERA.test(d.label));
+  const candidates = real.length ? real : devices;
+  const tries = candidates.map((d) => ({ deviceId: { exact: d.deviceId } }));
+  if (tries.length === 0) tries.push({ facingMode: "user" });
+
+  for (const constraint of tries) {
+    try {
+      return await withTimeout(
+        navigator.mediaDevices.getUserMedia({ video: { ...constraint, width: 640, height: 480 }, audio: false }),
+        CAMERA_TIMEOUT_MS
+      );
+    } catch (e) {
+      console.warn("המצלמה לא נפתחה, מנסים את הבאה", e);
+    }
+  }
+  throw new Error("no camera");
+}
+
+async function loadDetector() {
+  if (detector) return;
+  const vision = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
+  const fileset = await vision.FilesetResolver.forVisionTasks(
+    "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+  );
+  detector = await vision.FaceDetector.createFromOptions(fileset, {
+    baseOptions: {
+      modelAssetPath:
+        "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite",
+    },
+    runningMode: "VIDEO",
+    minDetectionConfidence: 0.5,
+  });
+}
+
 async function startCamera() {
+  if (cameraBusy) return;
+  cameraBusy = true;
   try {
     statusEl.textContent = "המצלמה נטענת…";
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: "user", width: 640, height: 480 },
-      audio: false,
-    });
+    if (video.srcObject) video.srcObject.getTracks().forEach((t) => t.stop());
+    // זיהוי הפנים נטען במקביל לפתיחת המצלמה
+    const [stream] = await Promise.all([openCamera(), loadDetector()]);
     video.srcObject = stream;
     await video.play();
-
-    const vision = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
-    const fileset = await vision.FilesetResolver.forVisionTasks(
-      "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
-    );
-    detector = await vision.FaceDetector.createFromOptions(fileset, {
-      baseOptions: {
-        modelAssetPath:
-          "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite",
-      },
-      runningMode: "VIDEO",
-      minDetectionConfidence: 0.5,
-    });
-
+    manual = false;
     updateStatus();
-    requestAnimationFrame(detectLoop);
+    if (!detectLoopRunning) {
+      detectLoopRunning = true;
+      requestAnimationFrame(detectLoop);
+    }
   } catch (e) {
     console.warn("המצלמה לא זמינה", e);
-    detector = null;
-    statusEl.textContent = "המצלמה לא זמינה · חיצים במקלדת";
+    statusEl.textContent = "המצלמה לא מגיבה. סגרו תוכנות אחרות שמשתמשות במצלמה ולחצו R · או חיצים במקלדת";
   }
+  cameraBusy = false;
 }
 
 function sizeToState(size) {
@@ -459,7 +501,7 @@ function detectLoop() {
 
 function updateStatus() {
   if (manual) statusEl.textContent = "מצב ידני · C לחזרה למצלמה";
-  else if (detector) statusEl.textContent = "● המצלמה מודדת את המרחק שלך מהמסך";
+  else if (detector && video.srcObject && !cameraBusy) statusEl.textContent = "● המצלמה מודדת את המרחק שלך מהמסך";
 }
 
 function updateDebug(raw) {
@@ -503,6 +545,8 @@ document.addEventListener("keydown", (e) => {
   } else if (e.code === "KeyF") {
     if (document.fullscreenElement) document.exitFullscreen();
     else document.documentElement.requestFullscreen();
+  } else if (e.code === "KeyR") {
+    startCamera();
   } else if (e.code === "KeyL") {
     simulateNewVictim();
   } else if (e.code === "KeyD") {
