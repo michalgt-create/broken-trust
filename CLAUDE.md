@@ -18,7 +18,7 @@
 - התיקייה במחשב: `C:\מסמכים שלי\לימודים\Design-Masters\שנה ב\סמסטר א\AI-Design\מטלות\broken-trust`
 - הריפו ב-GitHub: https://github.com/michalgt-create/broken-trust
 - האתר החי (GitHub Pages, מתעדכן מהענף `main`): https://michalgt-create.github.io/broken-trust/
-- ריפו נפרד, לא קשור לאתר: `broken-trust-presentation` (המצגת וחומרי ההגשה, בתיקייה "מטלה 3").
+- ריפו ישן ונעול, לא נוגעים בו: `broken-trust-presentation-OLD`.
 
 ## כללי העבודה (לפי ההנחיות של הקורס)
 
