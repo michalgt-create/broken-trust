@@ -85,11 +85,11 @@ let stateIndex = 0;
 let manual = false;
 let cells = [];
 let mapPath = null;
+let mapBox = null; // המיקום והגודל של המפה על המסך
 let needsDraw = true;
 
 const canvas = document.getElementById("map");
 const ctx = canvas.getContext("2d");
-const yearEl = document.getElementById("year");
 const numbersEl = document.getElementById("numbers");
 const liveEl = document.getElementById("live");
 const estimateNoteEl = document.getElementById("estimate-note");
@@ -139,6 +139,7 @@ function buildGrid() {
   const h = w / aspect;
   const x0 = (vw - w) / 2;
   const y0 = Math.max(vh * 0.03, (vh - h) * 0.15);
+  mapBox = { x0, y0, w, h };
 
   mapPath = new Path2D();
   MAP_SHAPE.points.forEach(([px, py], i) => {
@@ -183,6 +184,7 @@ function buildGrid() {
   });
   cells.dw = step * 0.31;
   cells.dh = step * 0.11;
+  placeYear();
   needsDraw = true;
 }
 
@@ -335,6 +337,9 @@ function draw(now) {
   const vh = window.innerHeight;
   ctx.fillStyle = COLORS.background;
   ctx.fillRect(0, 0, vw, vh);
+
+  // השנה מצוירת לפני המפה, ולכן המפה מסתירה את החלק התחתון שלה
+  drawYear();
 
   ctx.save();
   ctx.shadowColor = "rgba(0,0,0,0.6)";
@@ -530,20 +535,69 @@ function row(he, n, ar, color, extra = "") {
   );
 }
 
+// ---------- השנה שמציצה מאחורי המפה ----------
+// השנה יושבת מאחורי הצד הימני העליון של המפה, כאילו היא מציצה משם ומתביישת.
+// הספרה האחרונה (מימין) נראית במלואה, ושאר הספרות נעלמות מאחורי השיפוע של המפה.
+const YEAR = {
+  size: 0.05,        // גודל השנה ביחס לרוחב המסך
+  across: 0.71,      // איפה לאורך המפה (0 = הקצה השמאלי, 1 = הקצה הימני)
+  color: "#8A8986",  // אפור עמום: ביישנית, לא בולטת
+};
+let yearText = "";
+let yearPos = null;
+
+function yearLabel() {
+  const name = STATES[stateIndex];
+  if (stateIndex === 0) return "לפני | قبل";
+  if (stateIndex === STATES.length - 1) return `${name} | היום اليوم`;
+  return name;
+}
+
+// הנקודה הגבוהה ביותר של המפה בטור מסוים: שם עובר קצה המפה
+function mapTopAt(x) {
+  const test = document.createElement("canvas").getContext("2d");
+  const { y0, h } = mapBox;
+  for (let y = y0; y < y0 + h; y += 1) {
+    if (test.isPointInPath(mapPath, x, y)) return y;
+  }
+  return y0 + h;
+}
+
+function placeYear() {
+  if (!mapPath) return;
+  yearText = yearLabel();
+  const size = window.innerWidth * YEAR.size;
+  ctx.save();
+  ctx.font = `300 ${size}px Rubik, Arial, sans-serif`;
+  const width = ctx.measureText(yearText).width;
+  ctx.restore();
+  const x = mapBox.x0 + mapBox.w * YEAR.across;
+  // מעמידים את השנה כך שהקצה הימני שלה נוגע בדיוק בקצה המפה
+  const y = mapTopAt(x + width / 2) - size * 0.04;
+  yearPos = { x, y, size };
+  needsDraw = true;
+}
+
+function drawYear() {
+  if (!yearPos) return;
+  ctx.save();
+  ctx.font = `300 ${yearPos.size}px Rubik, Arial, sans-serif`;
+  ctx.direction = "rtl";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = YEAR.color;
+  ctx.fillText(yearText, yearPos.x, yearPos.y);
+  ctx.restore();
+}
+
+// הגופן חייב להיטען לפני שמציירים בו על הקנבס
+document.fonts.load("300 40px Rubik", "לפני قبل 2026").then(placeYear);
+
 function updateLabel() {
   const name = STATES[stateIndex];
   const isToday = stateIndex === STATES.length - 1;
 
-  // השנה, או "לפני", או השנה עם "היום"
-  if (stateIndex === 0) {
-    yearEl.innerHTML = `<span class="he">לפני</span><span class="sep"></span><span class="ar" lang="ar">قبل</span>`;
-  } else if (isToday) {
-    yearEl.innerHTML =
-      `<span class="num">${name}</span><span class="sep"></span>` +
-      `<span class="live-dot"></span><span class="he today">היום</span> <span class="ar today" lang="ar">اليوم</span>`;
-  } else {
-    yearEl.innerHTML = `<span class="num">${name}</span>`;
-  }
+  placeYear();
 
   // ב"לפני" מוצגים הסכומים של כל השנים, ובכל שנה המספרים שלה
   const years = stateIndex === 0 ? STATES.slice(1) : [name];

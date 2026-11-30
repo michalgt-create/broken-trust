@@ -37,42 +37,7 @@ body.running { cursor: none; }
   pointer-events: none;
 }
 
-/* השנה: קטנה. אחרי שהמספרים נעלמים היא יורדת לשורה האחרונה ונשארת שם */
-#year {
-  position: relative;
-  z-index: 1;
-  font-size: 2.3vw;
-  letter-spacing: 0.05em;
-  white-space: nowrap;
-}
-
-#year .sep {
-  display: inline-block;
-  width: 1px;
-  height: 1.5vw;
-  margin: 0 1.1vw;
-  background: #4a4a48;
-  vertical-align: middle;
-}
-
-#year .today { font-size: 0.8em; }
-
-/* נקודה מהבהבת ליד "היום": הספירה חיה */
-.live-dot {
-  display: inline-block;
-  width: 0.6vw;
-  height: 0.6vw;
-  margin-left: 0.8vw;
-  border-radius: 50%;
-  background: #F4F1E8;
-  vertical-align: middle;
-  animation: live-pulse 1.6s ease-in-out infinite;
-}
-
-@keyframes live-pulse {
-  0%, 100% { opacity: 1; box-shadow: 0 0 0.8vw rgba(244,241,232,0.9); }
-  50% { opacity: 0.25; box-shadow: none; }
-}
+/* השנה עצמה מצוירת על הקנבס, מאחורי המפה: ראו YEAR ב-js/main.js */
 
 /* המספרים: שלוש עמודות. עברית מימין, המספר באמצע, ערבית משמאל */
 #numbers {
