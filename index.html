@@ -4,7 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Broken Trust</title>
-  <link rel="stylesheet" href="css/style.css?v=10">
+  <link rel="stylesheet" href="css/fonts.css?v=11">
+  <link rel="stylesheet" href="css/style.css?v=11">
 </head>
 <body>
   <!-- המיצב: מפה עם אור לכל קורבן מאז 2022 -->
@@ -32,12 +33,21 @@
   <!-- הערה: גיבוי למצלמה -->
   <div id="hint">המצלמה לא עובדת? אפשר לעבור בין השנים בחיצים במקלדת ← →</div>
 
-  <!-- מסך פתיחה: לחיצה אחת מפעילה מסך מלא ומצלמה -->
+  <!-- מסך פתיחה: אור אחד והזמנה להתקרב, בערבית ובעברית.
+       לחיצה אחת (של מי שמפעיל את המיצג) מפעילה מסך מלא ומצלמה. -->
   <div id="start">
-    <h1>broken trust</h1>
-    <p>לחצו כדי להתחיל</p>
-    <p class="small">המצלמה מודדת כמה קרוב אתם עומדים. התמונה לא נשמרת.</p>
-    <p class="small">אם המצלמה לא עובדת, אפשר לעבור בין השנים בחיצים במקלדת ← →</p>
+    <div class="start-title">
+      אמון שבור · <span class="ar" lang="ar">ثقة مكسورة</span> · <span lang="en">broken trust</span>
+    </div>
+    <div class="start-light"></div>
+    <div class="start-call">
+      <span class="ar" lang="ar">اقتربوا</span>
+      <span class="start-dot"></span>
+      <span class="he">התקרבו</span>
+    </div>
+    <div class="start-note">
+      המצלמה מודדת כמה קרוב אתם · <span class="ar" lang="ar">الكاميرا تقيس مدى قربكم</span> · התמונה לא נשמרת
+    </div>
   </div>
 
   <!-- מצב כיול: לוחצים D -->
@@ -46,7 +56,7 @@
   <!-- מצלמת המחשב. התמונה לא מוצגת ולא נשמרת -->
   <video id="camera" autoplay playsinline muted></video>
 
-  <script src="js/map-shape.js?v=10"></script>
-  <script src="js/main.js?v=10"></script>
+  <script src="js/map-shape.js?v=11"></script>
+  <script src="js/main.js?v=11"></script>
 </body>
 </html>
