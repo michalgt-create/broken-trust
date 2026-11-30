@@ -633,7 +633,7 @@ const YEAR = {
 let yearText = "";
 let yearPos = null;
 
-// מאחורי המפה מציצה רק השנה. ב"נוכחות" לא מציץ כלום: המפה שלמה, ועוד אף אחד לא חסר.
+// מאחורי המפה מציצה רק השנה. ב"מחר" לא מציץ כלום: המפה שלמה, ועוד אף אחד לא חסר.
 function yearLabel() {
   return stateIndex === 0 ? "" : STATES[stateIndex];
 }
@@ -684,9 +684,9 @@ function updateLabel() {
 
   placeYear();
 
-  // שורה קטנה מעל המספרים, בשתי השפות: "נוכחות" כשהמפה שלמה, "היום" ב-2026
+  // שורה קטנה מעל המספרים, בשתי השפות: "מחר" כשהמפה שלמה, "היום" ב-2026
   if (stateIndex === 0) {
-    stateWordEl.innerHTML = `<span class="he">נוכחות</span> · <span class="ar" lang="ar">حضور</span>`;
+    stateWordEl.innerHTML = `<span class="he">מחר</span> · <span class="ar" lang="ar">غدًا</span>`;
   } else if (isToday) {
     stateWordEl.innerHTML = `<span class="he">היום</span> · <span class="ar" lang="ar">اليوم</span>`;
   } else {
