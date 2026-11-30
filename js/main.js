@@ -90,13 +90,10 @@ let needsDraw = true;
 const canvas = document.getElementById("map");
 const ctx = canvas.getContext("2d");
 const yearEl = document.getElementById("year");
-const countEl = document.getElementById("count");
-const totalEl = document.getElementById("total");
+const numbersEl = document.getElementById("numbers");
 const liveEl = document.getElementById("live");
-const liveDateEl = document.getElementById("live-date");
-const demoNoteEl = document.getElementById("demo-note");
 const estimateNoteEl = document.getElementById("estimate-note");
-if (DEMO) document.getElementById("demo-tag").style.display = "block";
+const demoTagEl = document.getElementById("demo-tag");
 const statusEl = document.getElementById("camera-status");
 const debugEl = document.getElementById("debug");
 const startEl = document.getElementById("start");
@@ -135,12 +132,13 @@ function buildGrid() {
   canvas.height = vh * dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-  // גודל ומיקום המפה על המסך
+  // גודל ומיקום המפה על המסך.
+  // המפה תופסת כמעט את כל הרוחב. הכיתוב יושב בפינה הריקה שמתחת לשיפוע שלה.
   const aspect = MAP_SHAPE.aspect;
-  const w = Math.min(vw * 0.9, vh * 0.62 * aspect);
+  const w = Math.min(vw * 0.97, vh * 0.92 * aspect);
   const h = w / aspect;
   const x0 = (vw - w) / 2;
-  const y0 = vh * 0.42 - h / 2;
+  const y0 = Math.max(vh * 0.03, (vh - h) * 0.15);
 
   mapPath = new Path2D();
   MAP_SHAPE.points.forEach(([px, py], i) => {
@@ -516,60 +514,101 @@ function loop(now) {
 
 // ---------- טקסט ----------
 
-function formatDate(iso) {
-  const [y, m, d] = iso.split("-");
-  return `${Number(d)}.${Number(m)}.${y.slice(2)}`;
+// כמה זמן (באלפיות שנייה) המספרים נשארים על המסך אחרי שהשנה מתחלפת
+const NUMBERS_SHOW_MS = 4000;
+let hideNumbersTimer = null;
+let yearDropped = false;
+
+const fmt = (n) => n.toLocaleString("en-US");
+
+// שורה אחת: המספר מופיע פעם אחת, המילה בעברית מימינו והמילה בערבית משמאלו.
+// המילים צבועות בצבע האור שהן מתארות: המקרא נמצא בתוך המילים עצמן.
+function row(he, n, ar, color, extra = "") {
+  return (
+    `<span class="h he ${color} ${extra}">${he}</span>` +
+    `<span class="n num ${extra}">${n}</span>` +
+    `<span class="a ar ${color} ${extra}" lang="ar">${ar}</span>`
+  );
 }
 
-// המקרא בתוך המילים: כל מילה צבועה וזוהרת בצבע האור שהיא מתארת
-const word = (kind, text) => `<span class="w-${kind}">${text}</span>`;
-
 function updateLabel() {
-  const total = totalVictims();
-  const lit = total - darkCount(stateIndex);
   const name = STATES[stateIndex];
-  yearEl.textContent = name;
-
-  // הספירה המצטברת: כמה נרצחו מתחילת הספירה ועד השנה הנוכחית
-  const sinceStart = darkCount(stateIndex);
-  totalEl.textContent = stateIndex === 0 ? "" : `${sinceStart.toLocaleString("en-US")} נרצחו מאז 2022`;
-
-  const est = data.estimated || {};
-  let usesEstimate = false;
-
-  if (stateIndex === 0) {
-    countEl.innerHTML =
-      `${total.toLocaleString("en-US")} אורות. כל אור הוא ${word("man", "גבר")}, ` +
-      `${word("woman", "אישה")} או ${word("child", "ילד")} שנרצחו מאז 2022.`;
-  } else {
-    const star = (field) => {
-      const isEst = (est[field] || []).includes(name);
-      if (isEst) usesEstimate = true;
-      return isEst ? "*" : "";
-    };
-    const n = data.victims[name];
-    const women = (data.women || {})[name];
-    const kids = (data.children_under_12 || {})[name];
-    let text = `${n} נרצחו ב-${name}`;
-    if (women != null && kids != null) {
-      const wStar = star("women");
-      const kStar = star("children_under_12");
-      const men = n - women - kids;
-      const mStar = wStar || kStar ? "*" : "";
-      text +=
-        `: ${men}${mStar} ${word("man", "גברים")}, ${women}${wStar} ${word("woman", "נשים")}` +
-        ` ו-${kids}${kStar} ${word("child", "ילדים")}`;
-    }
-    text += ` · ${lit.toLocaleString("en-US")} אורות דולקים`;
-    countEl.innerHTML = text;
-  }
-  estimateNoteEl.textContent = usesEstimate ? "* הערכה לפי המגמה, עד להשלמת הנתון המדויק" : "";
-
-  // הדגשת הספירה החיה כשהמבקר הגיע להיום
   const isToday = stateIndex === STATES.length - 1;
+
+  // השנה, או "לפני", או השנה עם "היום"
+  if (stateIndex === 0) {
+    yearEl.innerHTML = `<span class="he">לפני</span><span class="sep"></span><span class="ar" lang="ar">قبل</span>`;
+  } else if (isToday) {
+    yearEl.innerHTML =
+      `<span class="num">${name}</span><span class="sep"></span>` +
+      `<span class="live-dot"></span><span class="he today">היום</span> <span class="ar today" lang="ar">اليوم</span>`;
+  } else {
+    yearEl.innerHTML = `<span class="num">${name}</span>`;
+  }
+
+  // ב"לפני" מוצגים הסכומים של כל השנים, ובכל שנה המספרים שלה
+  const years = stateIndex === 0 ? STATES.slice(1) : [name];
+  const pick = (field) => years.reduce((sum, y) => sum + ((data[field] || {})[y] || 0), 0);
+  const est = data.estimated || {};
+  const isEstimate = (field) => years.some((y) => (est[field] || []).includes(y));
+
+  const n = pick("victims");
+  const women = pick("women");
+  const kids = pick("children_under_12");
+  const men = n - women - kids;
+  const wStar = isEstimate("women") ? "*" : "";
+  const kStar = isEstimate("children_under_12") ? "*" : "";
+  const mStar = wStar || kStar ? "*" : "";
+
+  let html =
+    row("נרצחו", fmt(n), "قُتلوا", "w-all", "lead") +
+    row("גברים", fmt(men) + mStar, "رجال", "w-man") +
+    row("נשים", fmt(women) + wStar, "نساء", "w-woman") +
+    row("ילדים", fmt(kids) + kStar, "أطفال", "w-child");
+  // "בסך הכול": כמה נרצחו מאז 2022 ועד השנה הנוכחית
+  if (stateIndex > 0) html += row("בסך הכול", fmt(darkCount(stateIndex)), "في المجموع", "", "small");
+  numbersEl.innerHTML = html;
+
+  estimateNoteEl.innerHTML = mStar
+    ? `* <span class="he">הערכה</span> · * <span class="ar" lang="ar">تقدير</span>`
+    : "";
+
+  // המשפט על ההבזק מופיע רק כשהמבקר הגיע להיום
   liveEl.style.display = isToday ? "block" : "none";
-  liveDateEl.textContent = formatDate(data.updated);
-  demoNoteEl.style.display = DEMO && isToday ? "block" : "none";
+  // התווית "הדמיה" מופיעה רק בהיום, כי רק שם מוצגות רציחות מדומות
+  demoTagEl.style.display = DEMO && isToday ? "block" : "none";
+
+  showNumbers();
+}
+
+// השנה עולה למקומה, והמספרים מופיעים מתחתיה
+function showNumbers() {
+  yearDropped = false;
+  yearEl.style.transition = "transform 0.5s cubic-bezier(0.3, 0, 0.2, 1)";
+  yearEl.style.transform = "translateY(0)";
+  for (const el of [numbersEl, estimateNoteEl]) {
+    el.style.transition = "opacity 0.4s 0.25s";
+    el.style.opacity = 1;
+  }
+  clearTimeout(hideNumbersTimer);
+  hideNumbersTimer = setTimeout(dropYear, NUMBERS_SHOW_MS);
+}
+
+// המספרים נעלמים לאט, והשנה יורדת לגובה של השורה האחרונה ונשארת שם
+function dropYear() {
+  const last = numbersEl.lastElementChild;
+  if (!last) return;
+  yearDropped = true;
+  const rowBox = last.getBoundingClientRect();
+  const yearBox = yearEl.getBoundingClientRect();
+  const moved = new DOMMatrix(getComputedStyle(yearEl).transform).m42;
+  const dy = rowBox.top + rowBox.height / 2 - (yearBox.top - moved + yearBox.height / 2);
+  yearEl.style.transition = "transform 1.6s cubic-bezier(0.45, 0, 0.2, 1)";
+  yearEl.style.transform = `translateY(${dy}px)`;
+  for (const el of [numbersEl, estimateNoteEl]) {
+    el.style.transition = "opacity 1.2s";
+    el.style.opacity = 0;
+  }
 }
 
 // ---------- מצלמה ----------
@@ -634,7 +673,7 @@ async function startCamera() {
   if (cameraBusy) return;
   cameraBusy = true;
   try {
-    statusEl.textContent = "המצלמה נטענת…";
+    statusEl.innerHTML = `<span class="he">המצלמה נטענת…</span>`;
     if (video.srcObject) video.srcObject.getTracks().forEach((t) => t.stop());
     // זיהוי הפנים נטען במקביל לפתיחת המצלמה
     const [stream] = await Promise.all([openCamera(), loadDetector()]);
@@ -648,7 +687,9 @@ async function startCamera() {
     }
   } catch (e) {
     console.warn("המצלמה לא זמינה", e);
-    statusEl.textContent = "המצלמה לא מגיבה. סגרו תוכנות אחרות שמשתמשות במצלמה ולחצו R · או חיצים במקלדת";
+    // הודעה קצרה, כדי שלא תיחתך בפינה
+    statusEl.innerHTML =
+      `<span class="he">המצלמה לא מגיבה · R לניסיון חוזר</span> · <span class="ar" lang="ar">الكاميرا لا تستجيب</span>`;
   }
   cameraBusy = false;
   if (video.srcObject) updateStatus();
@@ -694,8 +735,9 @@ function detectLoop() {
 }
 
 function updateStatus() {
-  if (manual) statusEl.textContent = "מצב ידני · C לחזרה למצלמה";
-  else if (detector && video.srcObject && !cameraBusy) statusEl.textContent = "● המצלמה מודדת את המרחק שלך מהמסך";
+  if (manual) statusEl.innerHTML = `<span class="he">מצב ידני · C לחזרה למצלמה</span>`;
+  else if (detector && video.srcObject && !cameraBusy)
+    statusEl.innerHTML = `● <span class="he">המצלמה מודדת</span> · <span class="ar" lang="ar">الكاميرا تقيس</span>`;
 }
 
 function updateDebug(raw) {
@@ -752,6 +794,8 @@ document.addEventListener("keydown", (e) => {
 
 window.addEventListener("resize", () => {
   buildGrid();
+  // אם השנה כבר ירדה למטה, מחשבים מחדש את המקום שלה לפי הגודל החדש
+  if (yearDropped) dropYear();
 });
 
 loadData();

@@ -4,34 +4,34 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Broken Trust</title>
-  <link rel="stylesheet" href="css/fonts.css?v=11">
-  <link rel="stylesheet" href="css/style.css?v=11">
+  <link rel="stylesheet" href="css/fonts.css?v=12">
+  <link rel="stylesheet" href="css/style.css?v=12">
 </head>
 <body>
   <!-- המיצב: מפה עם אור לכל קורבן מאז 2022 -->
   <canvas id="map"></canvas>
 
+  <!-- הכיתוב בפינה הריקה מתחת למפה.
+       כשהשנה מתחלפת המספרים מופיעים לכמה שניות, נעלמים, והשנה יורדת לשורה האחרונה.
+       כל מספר מופיע פעם אחת: עברית מימינו, ערבית משמאלו. -->
   <div id="label">
-    <div id="year">לפני</div>
-    <div id="total"></div>
-    <div id="count"></div>
+    <div id="year"></div>
+    <div id="numbers"></div>
     <div id="estimate-note"></div>
     <div id="live">
-      <span class="live-dot"></span>
-      <strong>היום · ספירה חיה</strong>, נכון ל-<span id="live-date"></span>.
-      כל רצח חדש מדליק את אור הנרצח לשתי שניות, ואז הוא כבה.
+      <span class="he">כל רצח חדש מדליק אור לשתי שניות</span><br>
+      <span class="ar" lang="ar">كل جريمة قتل جديدة تُضيء ضوءًا لثانيتين</span>
     </div>
-    <div id="demo-note">מצב הדמיה: הרציחות שמוצגות כאן מדומות, עד לחיבור למקור נתונים חי.</div>
   </div>
 
   <!-- תווית קבועה במצב הדמיה -->
-  <div id="demo-tag">הדמיה</div>
+  <div id="demo-tag"><span class="he">הדמיה</span> · <span class="ar" lang="ar">محاكاة</span></div>
 
-  <!-- סימן שהמצלמה פעילה: המבקר יודע שהוא נמדד -->
-  <div id="camera-status"></div>
-
-  <!-- הערה: גיבוי למצלמה -->
-  <div id="hint">המצלמה לא עובדת? אפשר לעבור בין השנים בחיצים במקלדת ← →</div>
+  <!-- סימן שהמצלמה פעילה: המבקר יודע שהוא נמדד. ולידו: גיבוי בחיצים -->
+  <div id="footer">
+    <span id="camera-status"></span>
+    <span id="hint">· ← → <span class="he">חיצים</span></span>
+  </div>
 
   <!-- מסך פתיחה: אור אחד והזמנה להתקרב, בערבית ובעברית.
        לחיצה אחת (של מי שמפעיל את המיצג) מפעילה מסך מלא ומצלמה. -->
@@ -56,7 +56,7 @@
   <!-- מצלמת המחשב. התמונה לא מוצגת ולא נשמרת -->
   <video id="camera" autoplay playsinline muted></video>
 
-  <script src="js/map-shape.js?v=11"></script>
-  <script src="js/main.js?v=11"></script>
+  <script src="js/map-shape.js?v=12"></script>
+  <script src="js/main.js?v=12"></script>
 </body>
 </html>

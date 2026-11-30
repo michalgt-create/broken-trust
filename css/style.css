@@ -19,48 +19,48 @@ body.running { cursor: none; }
   height: 100vh;
 }
 
+/* גופנים: עברית ב-Frank Ruhl Libre, ערבית וספרות ב-IBM Plex Sans Arabic */
+.he  { font-family: 'Frank Ruhl Libre', Georgia, serif; font-weight: 300; }
+.ar,
+.num { font-family: 'IBM Plex Sans Arabic', Arial, sans-serif; font-weight: 300; }
+
+/* הכיתוב: בפינה השמאלית התחתונה, בחלל הריק שמתחת לשיפוע של המפה */
 #label {
   position: fixed;
-  bottom: 6vh;
-  left: 0;
-  right: 0;
-  text-align: center;
+  left: 5.5vw;
+  bottom: 10vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   pointer-events: none;
 }
 
+/* השנה: קטנה. אחרי שהמספרים נעלמים היא יורדת לשורה האחרונה ונשארת שם */
 #year {
-  font-size: 5vw;
-  font-weight: bold;
-  letter-spacing: 0.02em;
+  position: relative;
+  z-index: 1;
+  font-size: 2.3vw;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
 }
 
-#total {
-  margin-top: 0.4vw;
-  font-size: 2.2vw;
-  font-weight: bold;
-  color: #F4F1E8;
+#year .sep {
+  display: inline-block;
+  width: 1px;
+  height: 1.5vw;
+  margin: 0 1.1vw;
+  background: #4a4a48;
+  vertical-align: middle;
 }
 
-#total:empty { display: none; }
+#year .today { font-size: 0.8em; }
 
-#count {
-  margin-top: 0.6vw;
-  font-size: 1.4vw;
-  color: #8A8986;
-}
-
-#live {
-  display: none;
-  margin-top: 1.2vw;
-  font-size: 1.3vw;
-  color: #F4F1E8;
-}
-
+/* נקודה מהבהבת ליד "היום": הספירה חיה */
 .live-dot {
   display: inline-block;
-  width: 0.8vw;
-  height: 0.8vw;
-  margin-left: 0.5vw;
+  width: 0.6vw;
+  height: 0.6vw;
+  margin-left: 0.8vw;
   border-radius: 50%;
   background: #F4F1E8;
   vertical-align: middle;
@@ -72,11 +72,51 @@ body.running { cursor: none; }
   50% { opacity: 0.25; box-shadow: none; }
 }
 
-#demo-note {
+/* המספרים: שלוש עמודות. עברית מימין, המספר באמצע, ערבית משמאל */
+#numbers {
+  display: grid;
+  grid-template-columns: auto 6vw auto;
+  column-gap: 0.7vw;
+  align-items: baseline;
+  margin-top: 1vw;
+  opacity: 0;
+}
+
+#numbers .h { text-align: left;   font-size: 1.55vw; }
+#numbers .n { text-align: center; font-size: 1.7vw; }
+#numbers .a { text-align: right;  font-size: 1.35vw; }
+
+/* השורה הראשית "נרצחו" קצת גדולה יותר */
+#numbers .lead.n { font-size: 2.1vw; }
+
+/* "בסך הכול": קטנה ועמומה, עם רווח מעליה */
+#numbers .small { padding-top: 0.5vw; color: #6E6D6A; }
+#numbers .small.h { font-size: 1.3vw; }
+#numbers .small.n { font-size: 1.4vw; }
+#numbers .small.a { font-size: 1.15vw; }
+
+/* המקרא נמצא בתוך המילים עצמן: כל מילה בצבע האור שהיא מתארת, בגוון עמום */
+.w-man   { color: #A8A6A0; }
+.w-woman { color: #9C7F3E; }
+.w-child { color: #4E9A3A; }
+.w-all   { color: #8A8986; }
+
+/* הערת ההערכה: נעלמת יחד עם המספרים */
+#estimate-note {
+  margin-top: 0.5vw;
+  font-size: 1vw;
+  color: #6E6D6A;
+  opacity: 0;
+}
+
+/* המשפט על ההבזק: רק ב"היום", נשאר על המסך */
+#live {
   display: none;
-  margin-top: 0.6vw;
-  font-size: 1.1vw;
-  color: #E0B248;
+  margin-top: 0.8vw;
+  font-size: 1.15vw;
+  line-height: 1.5;
+  text-align: center;
+  color: #8A8986;
 }
 
 #demo-tag {
@@ -84,44 +124,27 @@ body.running { cursor: none; }
   position: fixed;
   top: 3vh;
   left: 2.5vw;
-  padding: 0.3vw 0.9vw;
+  padding: 0.25vw 0.9vw;
   border: 1px solid #E0B248;
   border-radius: 0.3vw;
   font-size: 1vw;
-  font-weight: bold;
   color: #E0B248;
-  letter-spacing: 0.05em;
 }
 
-/* המקרא נמצא בתוך המילים עצמן: כל מילה זוהרת בצבע האור שהיא מתארת */
-/* עמום ושקט: רק רמז של צבע, בלי זוהר */
-.w-man   { color: #A8A6A0; }
-.w-woman { color: #9C7F3E; }
-.w-child { color: #4E9A3A; }
-
-#estimate-note {
-  margin-top: 0.4vw;
-  font-size: 0.85vw;
-  color: #6E6D6A;
-}
-
-#estimate-note:empty { display: none; }
-
-#camera-status {
+/* השורה בפינה הימנית התחתונה: מצלמה וחיצים, קטנה, ויורדת שורה אם צריך */
+#footer {
   position: fixed;
   bottom: 2.5vh;
   right: 2.5vw;
-  font-size: 0.9vw;
-  color: #8A8986;
-}
-
-#hint {
-  position: fixed;
-  bottom: 2.5vh;
-  left: 2.5vw;
-  font-size: 0.9vw;
+  max-width: 45vw;
+  font-family: 'Heebo', Arial, sans-serif;
+  font-weight: 300;
+  font-size: 0.95vw;
+  line-height: 1.5;
   color: #6E6D6A;
 }
+
+#camera-status { color: #8A8986; }
 
 #start {
   position: fixed;
