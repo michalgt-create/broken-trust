@@ -131,19 +131,72 @@ body.running { cursor: none; }
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 1.2vw;
   cursor: pointer;
   z-index: 10;
 }
 
-#start h1 {
-  font-size: 8vw;
-  font-weight: bold;
-  color: #F4F1E8;
+/* מסך הפתיחה: אור אחד, הזמנה להתקרב בערבית ובעברית, כמעט בלי טקסט */
+#start .ar { font-family: 'Noto Kufi Arabic', Arial, sans-serif; font-weight: 300; }
+#start .he { font-family: 'Frank Ruhl Libre', Georgia, serif; font-weight: 300; }
+
+/* הכותרת: קטנה ושקטה בפינה */
+.start-title {
+  position: absolute;
+  top: 3.5vh;
+  right: 2.8vw;
+  font-family: 'Heebo', Arial, sans-serif;
+  font-weight: 300;
+  font-size: 1vw;
+  letter-spacing: 0.03em;
+  color: #8A8986;
+}
+#start .start-title .ar { font-size: 0.95em; }
+
+/* האור: אותה צורה כמו האורות במפה, נושם לאט */
+.start-light {
+  width: 3vw;
+  height: 1vw;
+  border-radius: 0.5vw;
+  background: #F4F1E8;
+  box-shadow: 0 0 1.6vw rgba(244, 241, 232, 0.45);
+  animation: start-breathe 4s ease-in-out infinite;
 }
 
-#start p { font-size: 1.6vw; color: #C9C7C1; }
-#start p.small { font-size: 1.1vw; color: #8A8986; }
+@keyframes start-breathe {
+  0%, 100% { opacity: 1; box-shadow: 0 0 1.6vw rgba(244, 241, 232, 0.45); }
+  50% { opacity: 0.55; box-shadow: 0 0 0.6vw rgba(244, 241, 232, 0.2); }
+}
+
+/* ההזמנה: ערבית ועברית זו לצד זו, באותו גודל */
+.start-call {
+  display: flex;
+  align-items: center;
+  gap: 2.4vw;
+  margin-top: 3vw;
+  color: #F4F1E8;
+}
+#start .start-call .ar { font-size: 3.1vw; }
+#start .start-call .he { font-size: 3.4vw; }
+
+.start-dot {
+  width: 0.4vw;
+  height: 0.4vw;
+  border-radius: 50%;
+  background: #6E6D6A;
+}
+
+/* שורת המצלמה: קטנה, בתחתית */
+.start-note {
+  position: absolute;
+  bottom: 3.5vh;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-family: 'Heebo', Arial, sans-serif;
+  font-weight: 300;
+  font-size: 0.95vw;
+  color: #6E6D6A;
+}
 
 #debug {
   position: fixed;
