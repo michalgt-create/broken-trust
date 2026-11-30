@@ -6,7 +6,9 @@ html, body {
   height: 100%;
   background: #141414;
   color: #F4F1E8;
-  font-family: Arial, Helvetica, sans-serif;
+  /* גופן אחד לכל המיצג: Rubik כותב גם עברית וגם ערבית. קול אחד לשתי השפות */
+  font-family: 'Rubik', Arial, Helvetica, sans-serif;
+  font-weight: 300;
   overflow: hidden;
 }
 
@@ -19,10 +21,10 @@ body.running { cursor: none; }
   height: 100vh;
 }
 
-/* גופנים: עברית ב-Frank Ruhl Libre, ערבית וספרות ב-IBM Plex Sans Arabic */
-.he  { font-family: 'Frank Ruhl Libre', Georgia, serif; font-weight: 300; }
+/* עברית, ערבית וספרות: כולן ב-Rubik, באותו משקל דק */
+.he,
 .ar,
-.num { font-family: 'IBM Plex Sans Arabic', Arial, sans-serif; font-weight: 300; }
+.num { font-family: 'Rubik', Arial, sans-serif; font-weight: 300; }
 
 /* הכיתוב: בפינה השמאלית התחתונה, בחלל הריק שמתחת לשיפוע של המפה */
 #label {
@@ -83,7 +85,8 @@ body.running { cursor: none; }
 }
 
 #numbers .h { text-align: left;   font-size: 1.55vw; }
-#numbers .n { text-align: center; font-size: 1.7vw; }
+/* המספר נכתב משמאל לימין, כדי שהכוכבית תופיע אחריו: 225* ולא *225 */
+#numbers .n { text-align: center; font-size: 1.7vw; direction: ltr; }
 #numbers .a { text-align: right;  font-size: 1.35vw; }
 
 /* השורה הראשית "נרצחו" קצת גדולה יותר */
@@ -137,8 +140,6 @@ body.running { cursor: none; }
   bottom: 2.5vh;
   right: 2.5vw;
   max-width: 45vw;
-  font-family: 'Heebo', Arial, sans-serif;
-  font-weight: 300;
   font-size: 0.95vw;
   line-height: 1.5;
   color: #6E6D6A;
@@ -159,16 +160,12 @@ body.running { cursor: none; }
 }
 
 /* מסך הפתיחה: אור אחד, הזמנה להתקרב בערבית ובעברית, כמעט בלי טקסט */
-#start .ar { font-family: 'Noto Kufi Arabic', Arial, sans-serif; font-weight: 300; }
-#start .he { font-family: 'Frank Ruhl Libre', Georgia, serif; font-weight: 300; }
 
 /* הכותרת: קטנה ושקטה בפינה */
 .start-title {
   position: absolute;
   top: 3.5vh;
   right: 2.8vw;
-  font-family: 'Heebo', Arial, sans-serif;
-  font-weight: 300;
   font-size: 1vw;
   letter-spacing: 0.03em;
   color: #8A8986;
@@ -215,8 +212,6 @@ body.running { cursor: none; }
   left: 0;
   right: 0;
   text-align: center;
-  font-family: 'Heebo', Arial, sans-serif;
-  font-weight: 300;
   font-size: 0.95vw;
   color: #6E6D6A;
 }
