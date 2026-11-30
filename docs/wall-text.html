@@ -3,7 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <title>broken trust · טקסט קיר</title>
-<!-- טקסט הקיר בכניסה לחדר. מדפיסים ב-A4 לרוחב: נשמר כ-wall-text.pdf -->
+<!-- טקסט הקיר בכניסה לחדר, בעברית ובערבית. מדפיסים ב-A4 לרוחב: נשמר כ-wall-text.pdf.
+     האור באמצע, עברית מימינו וערבית משמאלו, כמו המספרים באתר. -->
+<link rel="stylesheet" href="../css/fonts.css">
 <style>
   @page { size: A4 landscape; margin: 0; }
   * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -12,7 +14,8 @@
     height: 210mm;
     background: #141414;
     color: #F4F1E8;
-    font-family: Arial, Helvetica, sans-serif;
+    font-family: 'Rubik', Arial, sans-serif;
+    font-weight: 300;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
@@ -20,45 +23,59 @@
     position: relative;
     width: 297mm;
     height: 210mm;
-    padding: 14mm 14mm 0;
+    padding: 14mm 16mm 0;
   }
   header { direction: ltr; text-align: left; }
-  h1 { font-size: 30pt; font-weight: bold; letter-spacing: 0.03em; }
-  .by { margin-top: 2mm; font-size: 9pt; color: #8A8986; }
+  h1 { font-size: 26pt; font-weight: 400; letter-spacing: 0.03em; }
+  .by { margin-top: 1.5mm; font-size: 9pt; color: #8A8986; }
+
+  /* שתי השפות זו לצד זו, בהיררכיה זהה */
   .lead {
-    margin-top: 26mm;
-    font-size: 17pt;
-    line-height: 1.6;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14mm;
+    margin-top: 22mm;
+    font-size: 14.5pt;
+    line-height: 1.7;
   }
-  .legend { margin-top: 24mm; }
-  .row {
-    display: flex;
+
+  /* המקרא: האור באמצע, עברית מימינו, ערבית משמאלו */
+  .legend {
+    display: grid;
+    grid-template-columns: 1fr 22mm 1fr;
+    row-gap: 8mm;
     align-items: center;
-    gap: 7mm;
-    margin-bottom: 6mm;
-    font-size: 14pt;
+    width: 80%;
+    margin: 28mm auto 0;
+    font-size: 13.5pt;
     color: #C9C7C1;
   }
-  .tile { width: 16mm; display: flex; justify-content: center; flex: none; }
+  .he { text-align: left; }
+  .ar { text-align: right; }
+  .tile { display: flex; justify-content: center; }
   .tile span { display: block; border-radius: 3mm; }
-  .man   { color: #F4F1E8; }
+  .man   { color: #F4F1E8; font-weight: 400; }
   .woman { color: #E0B248; }
   .child { color: #39FF14; }
   .tile .man   { width: 11mm; height: 3.6mm; background: #F4F1E8; box-shadow: 0 0 3mm rgba(244,241,232,0.5); }
   .tile .woman { width: 11mm; height: 3.6mm; background: #E0B248; box-shadow: 0 0 3mm rgba(224,178,72,0.5); }
   .tile .child { width: 16mm; height: 5mm; background: #39FF14; box-shadow: 0 0 4mm rgba(57,255,20,0.6); }
+
   footer {
     position: absolute;
-    left: 14mm;
-    right: 14mm;
-    bottom: 14mm;
+    left: 16mm;
+    right: 16mm;
+    bottom: 13mm;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14mm;
     padding-top: 5mm;
     border-top: 1px solid #3a3a3a;
-    font-size: 10pt;
+    font-size: 9.5pt;
     line-height: 1.7;
     color: #8A8986;
   }
-  footer b { color: #C9C7C1; }
+  footer b { color: #C9C7C1; font-weight: 400; }
 </style>
 </head>
 <body>
@@ -68,20 +85,28 @@
     <div class="by">מיכל סרי · HIT AI &amp; Design 2026</div>
   </header>
 
-  <p class="lead">
-    כל אור הוא אדם שנרצח בחברה הערבית מאז 2022. הם כבים בכל המפה באופן שווה.
-    האובדן הוא לא תלוי מקום.
-  </p>
+  <div class="lead">
+    <p>כל אור הוא אדם שנרצח בחברה הערבית מאז 2022. הם כבים בכל המפה באופן שווה. האובדן הוא לא תלוי מקום.</p>
+    <p lang="ar">كل ضوء هو إنسان قُتل في المجتمع العربي منذ 2022. تنطفئ الأضواء بالتساوي في كل الخريطة. الفقدان لا يرتبط بمكان.</p>
+  </div>
 
   <div class="legend">
-    <div class="row"><div class="tile"><span class="man"></span></div><div><b class="man">גבר</b>.</div></div>
-    <div class="row"><div class="tile"><span class="woman"></span></div><div><span class="woman">אישה</span>.</div></div>
-    <div class="row"><div class="tile"><span class="child"></span></div><div><span class="child">ילד</span> עד גיל 12: המשכיות שנגדעה.</div></div>
+    <div class="he"><span class="man">גבר</span>.</div>
+    <div class="tile"><span class="man"></span></div>
+    <div class="ar" lang="ar"><span class="man">رجل</span>.</div>
+
+    <div class="he"><span class="woman">אישה</span>.</div>
+    <div class="tile"><span class="woman"></span></div>
+    <div class="ar" lang="ar"><span class="woman">امرأة</span>.</div>
+
+    <div class="he"><span class="child">ילד</span> עד גיל 12: המשכיות שנגדעה.</div>
+    <div class="tile"><span class="child"></span></div>
+    <div class="ar" lang="ar"><span class="child">طفل</span> حتى سن 12: استمرارية انقطعت.</div>
   </div>
 
   <footer>
-    <b>התקרבו למסך.</b> כל צעד מקדם שנה, וכל שנה מכבה את מי שנלקחו בה.<br>
-    המצלמה מודדת כמה קרוב אתם עומדים. התמונה לא נשמרת.
+    <div><b>התקרבו למסך.</b> כל צעד מקדם שנה, וכל שנה מכבה את מי שנלקחו בה. המצלמה מודדת כמה קרוב אתם עומדים. התמונה לא נשמרת.</div>
+    <div lang="ar"><b>اقتربوا من الشاشة.</b> كل خطوة تُقدّم سنة، وكل سنة تُطفئ من أُخذوا فيها. الكاميرا تقيس مدى قربكم. الصورة لا تُحفظ.</div>
   </footer>
 </div>
 </body>
