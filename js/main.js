@@ -517,7 +517,6 @@ function loop(now) {
 // כמה זמן (באלפיות שנייה) המספרים נשארים על המסך אחרי שהשנה מתחלפת
 const NUMBERS_SHOW_MS = 4000;
 let hideNumbersTimer = null;
-let yearDropped = false;
 
 const fmt = (n) => n.toLocaleString("en-US");
 
@@ -581,30 +580,18 @@ function updateLabel() {
   showNumbers();
 }
 
-// השנה עולה למקומה, והמספרים מופיעים מתחתיה
+// המספרים מופיעים מתחת לשנה. השנה עצמה לא זזה.
 function showNumbers() {
-  yearDropped = false;
-  yearEl.style.transition = "transform 0.5s cubic-bezier(0.3, 0, 0.2, 1)";
-  yearEl.style.transform = "translateY(0)";
   for (const el of [numbersEl, estimateNoteEl]) {
-    el.style.transition = "opacity 0.4s 0.25s";
+    el.style.transition = "opacity 0.4s";
     el.style.opacity = 1;
   }
   clearTimeout(hideNumbersTimer);
-  hideNumbersTimer = setTimeout(dropYear, NUMBERS_SHOW_MS);
+  hideNumbersTimer = setTimeout(hideNumbers, NUMBERS_SHOW_MS);
 }
 
-// המספרים נעלמים לאט, והשנה יורדת לגובה של השורה האחרונה ונשארת שם
-function dropYear() {
-  const last = numbersEl.lastElementChild;
-  if (!last) return;
-  yearDropped = true;
-  const rowBox = last.getBoundingClientRect();
-  const yearBox = yearEl.getBoundingClientRect();
-  const moved = new DOMMatrix(getComputedStyle(yearEl).transform).m42;
-  const dy = rowBox.top + rowBox.height / 2 - (yearBox.top - moved + yearBox.height / 2);
-  yearEl.style.transition = "transform 1.6s cubic-bezier(0.45, 0, 0.2, 1)";
-  yearEl.style.transform = `translateY(${dy}px)`;
+// המספרים נעלמים לאט, והשנה נשארת קבועה במקומה
+function hideNumbers() {
   for (const el of [numbersEl, estimateNoteEl]) {
     el.style.transition = "opacity 1.2s";
     el.style.opacity = 0;
@@ -794,8 +781,6 @@ document.addEventListener("keydown", (e) => {
 
 window.addEventListener("resize", () => {
   buildGrid();
-  // אם השנה כבר ירדה למטה, מחשבים מחדש את המקום שלה לפי הגודל החדש
-  if (yearDropped) dropYear();
 });
 
 loadData();
