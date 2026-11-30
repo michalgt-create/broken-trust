@@ -109,7 +109,6 @@ const canvas = document.getElementById("map");
 const ctx = canvas.getContext("2d");
 const stateWordEl = document.getElementById("state-word");
 const numbersEl = document.getElementById("numbers");
-const liveEl = document.getElementById("live");
 const estimateNoteEl = document.getElementById("estimate-note");
 const demoTagEl = document.getElementById("demo-tag");
 const statusEl = document.getElementById("camera-status");
@@ -721,8 +720,6 @@ function updateLabel() {
     ? `* <span class="he">הערכה</span> · * <span class="ar" lang="ar">تقدير</span>`
     : "";
 
-  // המשפט על ההבזק מופיע רק כשהמבקר הגיע להיום
-  liveEl.style.display = isToday ? "block" : "none";
   // התווית "הדמיה" מופיעה רק בהיום, כי רק שם מוצגות רציחות מדומות
   demoTagEl.style.display = DEMO && isToday ? "block" : "none";
 

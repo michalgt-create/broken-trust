@@ -87,9 +87,9 @@ body.running { cursor: none; }
   opacity: 0;
 }
 
-/* המשפט על ההבזק: רק ב"היום", נשאר על המסך */
+/* "כל רצח חדש מכבה את המחר": מופיע בכל המסכים ולא משתנה.
+   המילים נשארות קבועות, והמשמעות שלהן משתנה ככל שהאורות כבים (Counterfactual Loss) */
 #live {
-  display: none;
   margin-top: 0.8vw;
   font-size: 1.15vw;
   line-height: 1.5;
