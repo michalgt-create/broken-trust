@@ -6,7 +6,9 @@ html, body {
   height: 100%;
   background: #141414;
   color: #F4F1E8;
-  font-family: Arial, Helvetica, sans-serif;
+  /* גופן אחד לכל המיצג: Rubik כותב גם עברית וגם ערבית. קול אחד לשתי השפות */
+  font-family: 'Rubik', Arial, Helvetica, sans-serif;
+  font-weight: 300;
   overflow: hidden;
 }
 
@@ -19,64 +21,80 @@ body.running { cursor: none; }
   height: 100vh;
 }
 
+/* עברית, ערבית וספרות: כולן ב-Rubik, באותו משקל דק */
+.he,
+.ar,
+.num { font-family: 'Rubik', Arial, sans-serif; font-weight: 300; }
+
+/* הכיתוב: בפינה השמאלית התחתונה, בחלל הריק שמתחת לשיפוע של המפה */
 #label {
   position: fixed;
-  bottom: 6vh;
-  left: 0;
-  right: 0;
-  text-align: center;
+  left: 5.5vw;
+  bottom: 10vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   pointer-events: none;
 }
 
-#year {
-  font-size: 5vw;
-  font-weight: bold;
-  letter-spacing: 0.02em;
+/* השנה עצמה מצוירת על הקנבס, מאחורי המפה: ראו YEAR ב-js/main.js */
+
+/* "נוכחות · حضور" או "היום · اليوم": שורה קטנה מעל המספרים, שנשארת על המסך */
+#state-word {
+  font-size: 1.9vw;
+  letter-spacing: 0.03em;
+  color: #C9C7C1;
+  white-space: nowrap;
 }
 
-#total {
-  margin-top: 0.4vw;
-  font-size: 2.2vw;
-  font-weight: bold;
-  color: #F4F1E8;
+#state-word:empty { display: none; }
+
+/* המספרים: שלוש עמודות. עברית מימין, המספר באמצע, ערבית משמאל */
+#numbers {
+  display: grid;
+  grid-template-columns: auto 6vw auto;
+  column-gap: 0.7vw;
+  align-items: baseline;
+  margin-top: 1vw;
+  opacity: 0;
 }
 
-#total:empty { display: none; }
+#numbers .h { text-align: left;   font-size: 1.55vw; }
+/* המספר נכתב משמאל לימין, כדי שהכוכבית תופיע אחריו: 225* ולא *225 */
+#numbers .n { text-align: center; font-size: 1.7vw; direction: ltr; }
+#numbers .a { text-align: right;  font-size: 1.35vw; }
 
-#count {
-  margin-top: 0.6vw;
-  font-size: 1.4vw;
-  color: #8A8986;
+/* השורה הראשית "נרצחו" קצת גדולה יותר */
+#numbers .lead.n { font-size: 2.1vw; }
+
+/* "בסך הכול": קטנה ועמומה, עם רווח מעליה */
+#numbers .small { padding-top: 0.5vw; color: #6E6D6A; }
+#numbers .small.h { font-size: 1.3vw; }
+#numbers .small.n { font-size: 1.4vw; }
+#numbers .small.a { font-size: 1.15vw; }
+
+/* המקרא נמצא בתוך המילים עצמן: כל מילה בצבע האור שהיא מתארת, בגוון עמום */
+.w-man   { color: #A8A6A0; }
+.w-woman { color: #9C7F3E; }
+.w-child { color: #4E9A3A; }
+.w-all   { color: #8A8986; }
+
+/* הערת ההערכה: נעלמת יחד עם המספרים */
+#estimate-note {
+  margin-top: 0.5vw;
+  font-size: 1vw;
+  color: #6E6D6A;
+  opacity: 0;
 }
 
+/* "כל רצח חדש מכבה את המחר": מופיע בכל המסכים ולא משתנה.
+   המילים נשארות קבועות, והמשמעות שלהן משתנה ככל שהאורות כבים (Counterfactual Loss) */
 #live {
-  display: none;
-  margin-top: 1.2vw;
-  font-size: 1.3vw;
-  color: #F4F1E8;
-}
-
-.live-dot {
-  display: inline-block;
-  width: 0.8vw;
-  height: 0.8vw;
-  margin-left: 0.5vw;
-  border-radius: 50%;
-  background: #F4F1E8;
-  vertical-align: middle;
-  animation: live-pulse 1.6s ease-in-out infinite;
-}
-
-@keyframes live-pulse {
-  0%, 100% { opacity: 1; box-shadow: 0 0 0.8vw rgba(244,241,232,0.9); }
-  50% { opacity: 0.25; box-shadow: none; }
-}
-
-#demo-note {
-  display: none;
-  margin-top: 0.6vw;
-  font-size: 1.1vw;
-  color: #E0B248;
+  margin-top: 0.8vw;
+  font-size: 1.15vw;
+  line-height: 1.5;
+  text-align: center;
+  color: #8A8986;
 }
 
 #demo-tag {
@@ -84,44 +102,25 @@ body.running { cursor: none; }
   position: fixed;
   top: 3vh;
   left: 2.5vw;
-  padding: 0.3vw 0.9vw;
+  padding: 0.25vw 0.9vw;
   border: 1px solid #E0B248;
   border-radius: 0.3vw;
   font-size: 1vw;
-  font-weight: bold;
   color: #E0B248;
-  letter-spacing: 0.05em;
 }
 
-/* המקרא נמצא בתוך המילים עצמן: כל מילה זוהרת בצבע האור שהיא מתארת */
-/* עמום ושקט: רק רמז של צבע, בלי זוהר */
-.w-man   { color: #A8A6A0; }
-.w-woman { color: #9C7F3E; }
-.w-child { color: #4E9A3A; }
-
-#estimate-note {
-  margin-top: 0.4vw;
-  font-size: 0.85vw;
-  color: #6E6D6A;
-}
-
-#estimate-note:empty { display: none; }
-
-#camera-status {
+/* השורה בפינה הימנית התחתונה: מצלמה וחיצים, קטנה, ויורדת שורה אם צריך */
+#footer {
   position: fixed;
   bottom: 2.5vh;
   right: 2.5vw;
-  font-size: 0.9vw;
-  color: #8A8986;
-}
-
-#hint {
-  position: fixed;
-  bottom: 2.5vh;
-  left: 2.5vw;
-  font-size: 0.9vw;
+  max-width: 45vw;
+  font-size: 0.95vw;
+  line-height: 1.5;
   color: #6E6D6A;
 }
+
+#camera-status { color: #8A8986; }
 
 #start {
   position: fixed;
@@ -136,16 +135,12 @@ body.running { cursor: none; }
 }
 
 /* מסך הפתיחה: אור אחד, הזמנה להתקרב בערבית ובעברית, כמעט בלי טקסט */
-#start .ar { font-family: 'Noto Kufi Arabic', Arial, sans-serif; font-weight: 300; }
-#start .he { font-family: 'Frank Ruhl Libre', Georgia, serif; font-weight: 300; }
 
 /* הכותרת: קטנה ושקטה בפינה */
 .start-title {
   position: absolute;
   top: 3.5vh;
   right: 2.8vw;
-  font-family: 'Heebo', Arial, sans-serif;
-  font-weight: 300;
   font-size: 1vw;
   letter-spacing: 0.03em;
   color: #8A8986;
@@ -192,8 +187,6 @@ body.running { cursor: none; }
   left: 0;
   right: 0;
   text-align: center;
-  font-family: 'Heebo', Arial, sans-serif;
-  font-weight: 300;
   font-size: 0.95vw;
   color: #6E6D6A;
 }

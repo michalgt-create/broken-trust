@@ -25,16 +25,33 @@ const FACE_STEPS = {
   "2026": 0.21,
 };
 
-// הספירה החיה של היום: כל רצח חדש מדליק את אור הנרצח בהבזק, ממתין 2 שניות, ומכבה אותו.
-// ההבזק שונה מהאורות שכבו עד 2026: נדלק בבת אחת, מתנפח, שולח גל הדף על המפה, ומשאיר גחלת.
+// הספירה החיה של היום: כל רצח חדש הוא לב שנעצר.
+// נשמעות ארבע פעימות לב, מהחזקה לחלשה, וכל אחת מגיעה קצת יותר מאוחר מהקודמת.
+// האור של הנרצח פועם יחד איתן, ונכבה עם הפעימה האחרונה.
+const HEART = {
+  bpm: 42,                      // קצב ההתחלה: 42 פעימות בדקה
+  beats: [1, 0.55, 0.27, 0.1],  // עוצמת כל פעימה, מהחזקה לחלשה
+  slowDown: 1.22,               // כל פעימה מגיעה קצת יותר מאוחר מהקודמת
+  volume: 1,                    // עוצמת הסאונד, מ-0 עד 1 (1 = מקסימום)
+  fadeOut: 1200,                // כמה זמן (באלפיות שנייה) האור נכבה אחרי הפעימה האחרונה
+};
+
 const FLASH = {
-  rise: 60,      // נדלק כמעט מיד
-  hold: 2000,    // דולק שתי שניות
-  fall: 300,     // כבה מהר
-  ember: 4000,   // גחלת עמומה שנשארת אחרי הכיבוי
-  ring: 1800,    // משך גל ההדף
+  ring: 1800,    // משך גל ההדף, רק עם הפעימה הראשונה
   gap: 1200,     // הפסקה בין כמה רציחות אמיתיות שמגיעות יחד
 };
+
+// מתי מגיעה כל פעימה (באלפיות שנייה מתחילת הרגע), ובאיזו עוצמה
+const HEART_TIMES = (() => {
+  let gap = 60000 / HEART.bpm;
+  let t = 0;
+  return HEART.beats.map((amp) => {
+    const beat = { t, amp };
+    t += gap;
+    gap *= HEART.slowDown;
+    return beat;
+  });
+})();
 
 // מצב הדמיה: עד שהעבודה מחוברת למקור נתונים חי, מוצגות ב"היום" רציחות מדומות,
 // הבזק אחד כל 10 שניות, ועל המסך כתוב "הדמיה".
@@ -85,18 +102,15 @@ let stateIndex = 0;
 let manual = false;
 let cells = [];
 let mapPath = null;
+let mapBox = null; // המיקום והגודל של המפה על המסך
 let needsDraw = true;
 
 const canvas = document.getElementById("map");
 const ctx = canvas.getContext("2d");
-const yearEl = document.getElementById("year");
-const countEl = document.getElementById("count");
-const totalEl = document.getElementById("total");
-const liveEl = document.getElementById("live");
-const liveDateEl = document.getElementById("live-date");
-const demoNoteEl = document.getElementById("demo-note");
+const stateWordEl = document.getElementById("state-word");
+const numbersEl = document.getElementById("numbers");
 const estimateNoteEl = document.getElementById("estimate-note");
-if (DEMO) document.getElementById("demo-tag").style.display = "block";
+const demoTagEl = document.getElementById("demo-tag");
 const statusEl = document.getElementById("camera-status");
 const debugEl = document.getElementById("debug");
 const startEl = document.getElementById("start");
@@ -135,12 +149,14 @@ function buildGrid() {
   canvas.height = vh * dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-  // גודל ומיקום המפה על המסך
+  // גודל ומיקום המפה על המסך.
+  // המפה תופסת כמעט את כל הרוחב. הכיתוב יושב בפינה הריקה שמתחת לשיפוע שלה.
   const aspect = MAP_SHAPE.aspect;
-  const w = Math.min(vw * 0.9, vh * 0.62 * aspect);
+  const w = Math.min(vw * 0.97, vh * 0.92 * aspect);
   const h = w / aspect;
   const x0 = (vw - w) / 2;
-  const y0 = vh * 0.42 - h / 2;
+  const y0 = Math.max(vh * 0.03, (vh - h) * 0.15);
+  mapBox = { x0, y0, w, h };
 
   mapPath = new Path2D();
   MAP_SHAPE.points.forEach(([px, py], i) => {
@@ -185,6 +201,7 @@ function buildGrid() {
   });
   cells.dw = step * 0.31;
   cells.dh = step * 0.11;
+  placeYear();
   needsDraw = true;
 }
 
@@ -244,12 +261,81 @@ let flashes = [];       // הבזקים פעילים: { x, y, kind, start }
 let pendingPulses = []; // אורות של נרצחים חדשים שעוד לא הוצגו למבקר
 let nextDemoAt = 0;
 
-const flashLength = () => FLASH.rise + FLASH.hold + FLASH.fall;
+const flashLength = () => HEART_TIMES[HEART_TIMES.length - 1].t + HEART.fadeOut;
 const isToday = () => stateIndex === STATES.length - 1;
 
 function addFlash(x, y, kind, start) {
   flashes.push({ x, y, kind, start });
+  playHeart(start);
   needsDraw = true;
+}
+
+// ---------- הסאונד: פעימות לב ----------
+// הצליל נוצר בדפדפן, בלי קובץ שמע. הדפדפן מאפשר להשמיע קול רק אחרי לחיצה,
+// ולכן הסאונד מופעל בלחיצה על מסך הפתיחה.
+let audio = null;
+
+function initAudio() {
+  if (audio) return;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  const ac = new AC();
+  const master = ac.createGain();
+  master.gain.value = HEART.volume;
+  master.connect(ac.destination);
+  // מעט הד, כדי שהלב יישמע בתוך החדר
+  const len = ac.sampleRate * 1.6;
+  const ir = ac.createBuffer(2, len, ac.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = ir.getChannelData(ch);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 4);
+  }
+  const verb = ac.createConvolver();
+  verb.buffer = ir;
+  const wet = ac.createGain();
+  wet.gain.value = 0.12;
+  verb.connect(wet).connect(master);
+  audio = { ac, master, verb };
+}
+
+// מכה אחת: צליל נמוך ועמום שיורד בגובה, עם מעט רעש של גוף
+function knock(t, amp, f1, f2, dur) {
+  const { ac, master, verb } = audio;
+  const muffle = ac.createBiquadFilter();
+  muffle.type = "lowpass";
+  muffle.frequency.value = 180;
+  muffle.connect(master);
+  muffle.connect(verb);
+  const osc = ac.createOscillator();
+  const g = ac.createGain();
+  osc.frequency.setValueAtTime(f1, t);
+  osc.frequency.exponentialRampToValueAtTime(f2, t + dur * 0.7);
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(amp, t + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  osc.connect(g).connect(muffle);
+  osc.start(t);
+  osc.stop(t + dur + 0.05);
+  const buf = ac.createBuffer(1, ac.sampleRate * 0.08, ac.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3);
+  const noise = ac.createBufferSource();
+  const ng = ac.createGain();
+  noise.buffer = buf;
+  ng.gain.value = amp * 0.35;
+  noise.connect(ng).connect(muffle);
+  noise.start(t);
+}
+
+// ארבע פעימות "לאב-דאב", שמתחילות ברגע שהאור של הנרצח נדלק
+function playHeart(startMs) {
+  if (!audio) return;
+  const t0 = audio.ac.currentTime + Math.max(0, (startMs - performance.now()) / 1000);
+  for (const { t, amp } of HEART_TIMES) {
+    const at = t0 + t / 1000;
+    knock(at, amp, 62, 38, 0.26);              // "לאב": נמוך ועמוק
+    knock(at + 0.2, amp * 0.62, 74, 44, 0.18); // "דאב": קצר וחלש יותר
+  }
 }
 
 // כשהמבקר הגיע להיום, כל אור חדש מבזיק, אחד אחרי השני
@@ -315,21 +401,22 @@ function mix(a, b, t) {
   return a.map((v, i) => Math.round(v + (b[i] - v) * t));
 }
 
+// מצב האור ברגע מסוים: הוא פועם עם כל פעימת לב, נחלש איתן, ונכבה אחרי האחרונה
 function flashState(f, now) {
   const t = now - f.start;
-  const { rise, hold, fall, ember } = FLASH;
   if (t < 0) return null;
-  if (t < rise) return { t, b: t / rise, s: 1 + 1.6 * (t / rise), hot: true };
-  if (t < rise + hold) return { t, b: 1, s: 2.6 - 0.6 * ((t - rise) / hold), hot: true };
-  if (t < rise + hold + fall) {
-    const k = (t - rise - hold) / fall;
-    return { t, b: 1 - k, s: 2 - k, hot: true };
-  }
-  if (t < rise + hold + fall + ember) {
-    const k = (t - rise - hold - fall) / ember;
-    return { t, b: 0.3 * (1 - k), s: 1, hot: false }; // גחלת
-  }
-  return { t, done: true };
+  if (t > flashLength()) return { t, done: true };
+  // הפעימה האחרונה שכבר התחילה
+  let i = HEART_TIMES.length - 1;
+  while (i > 0 && HEART_TIMES[i].t > t) i--;
+  const { t: beatAt, amp } = HEART_TIMES[i];
+  const since = t - beatAt;
+  const kick = Math.exp(-since / 320);       // הפעימה: האור מזנק ודועך
+  const attack = Math.min(1, since / 40);    // נדלק כמעט מיד
+  let b = amp * attack * (0.3 + 0.7 * kick); // בין פעימות נשאר זוהר חלש
+  if (i === HEART_TIMES.length - 1) b *= Math.max(0, 1 - since / HEART.fadeOut);
+  const s = 1 + 1.4 * amp * kick * attack;   // האור מתנפח עם כל פעימה
+  return { t, b, s, hot: b > 0.02 };
 }
 
 function draw(now) {
@@ -337,6 +424,9 @@ function draw(now) {
   const vh = window.innerHeight;
   ctx.fillStyle = COLORS.background;
   ctx.fillRect(0, 0, vw, vh);
+
+  // השנה מצוירת לפני המפה, ולכן המפה מסתירה את החלק התחתון שלה
+  drawYear();
 
   ctx.save();
   ctx.shadowColor = "rgba(0,0,0,0.6)";
@@ -516,60 +606,142 @@ function loop(now) {
 
 // ---------- טקסט ----------
 
-function formatDate(iso) {
-  const [y, m, d] = iso.split("-");
-  return `${Number(d)}.${Number(m)}.${y.slice(2)}`;
+// כמה זמן (באלפיות שנייה) המספרים נשארים על המסך אחרי שהשנה מתחלפת
+const NUMBERS_SHOW_MS = 4000;
+let hideNumbersTimer = null;
+
+const fmt = (n) => n.toLocaleString("en-US");
+
+// שורה אחת: המספר מופיע פעם אחת, המילה בעברית מימינו והמילה בערבית משמאלו.
+// המילים צבועות בצבע האור שהן מתארות: המקרא נמצא בתוך המילים עצמן.
+function row(he, n, ar, color, extra = "") {
+  return (
+    `<span class="h he ${color} ${extra}">${he}</span>` +
+    `<span class="n num ${extra}">${n}</span>` +
+    `<span class="a ar ${color} ${extra}" lang="ar">${ar}</span>`
+  );
 }
 
-// המקרא בתוך המילים: כל מילה צבועה וזוהרת בצבע האור שהיא מתארת
-const word = (kind, text) => `<span class="w-${kind}">${text}</span>`;
+// ---------- השנה שמציצה מאחורי המפה ----------
+// השנה יושבת מאחורי הצד הימני העליון של המפה, כאילו היא מציצה משם ומתביישת.
+// הספרה האחרונה (מימין) נראית במלואה, ושאר הספרות נעלמות מאחורי השיפוע של המפה.
+const YEAR = {
+  size: 0.05,        // גודל השנה ביחס לרוחב המסך
+  across: 0.71,      // איפה לאורך המפה (0 = הקצה השמאלי, 1 = הקצה הימני)
+  color: "#8A8986",  // אפור עמום: ביישנית, לא בולטת
+};
+let yearText = "";
+let yearPos = null;
+
+// מאחורי המפה מציצה רק השנה. ב"נוכחות" לא מציץ כלום: המפה שלמה, ועוד אף אחד לא חסר.
+function yearLabel() {
+  return stateIndex === 0 ? "" : STATES[stateIndex];
+}
+
+// הנקודה הגבוהה ביותר של המפה בטור מסוים: שם עובר קצה המפה
+function mapTopAt(x) {
+  const test = document.createElement("canvas").getContext("2d");
+  const { y0, h } = mapBox;
+  for (let y = y0; y < y0 + h; y += 1) {
+    if (test.isPointInPath(mapPath, x, y)) return y;
+  }
+  return y0 + h;
+}
+
+function placeYear() {
+  if (!mapPath) return;
+  yearText = yearLabel();
+  const size = window.innerWidth * YEAR.size;
+  ctx.save();
+  ctx.font = `300 ${size}px Rubik, Arial, sans-serif`;
+  const width = ctx.measureText(yearText).width;
+  ctx.restore();
+  const x = mapBox.x0 + mapBox.w * YEAR.across;
+  // מעמידים את השנה כך שהקצה הימני שלה נוגע בדיוק בקצה המפה
+  const y = mapTopAt(x + width / 2) - size * 0.04;
+  yearPos = { x, y, size };
+  needsDraw = true;
+}
+
+function drawYear() {
+  if (!yearPos || !yearText) return;
+  ctx.save();
+  ctx.font = `300 ${yearPos.size}px Rubik, Arial, sans-serif`;
+  ctx.direction = "rtl";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = YEAR.color;
+  ctx.fillText(yearText, yearPos.x, yearPos.y);
+  ctx.restore();
+}
+
+// הגופן חייב להיטען לפני שמציירים בו על הקנבס
+document.fonts.load("300 40px Rubik", "לפני قبل 2026").then(placeYear);
 
 function updateLabel() {
-  const total = totalVictims();
-  const lit = total - darkCount(stateIndex);
   const name = STATES[stateIndex];
-  yearEl.textContent = name;
-
-  // הספירה המצטברת: כמה נרצחו מתחילת הספירה ועד השנה הנוכחית
-  const sinceStart = darkCount(stateIndex);
-  totalEl.textContent = stateIndex === 0 ? "" : `${sinceStart.toLocaleString("en-US")} נרצחו מאז 2022`;
-
-  const est = data.estimated || {};
-  let usesEstimate = false;
-
-  if (stateIndex === 0) {
-    countEl.innerHTML =
-      `${total.toLocaleString("en-US")} אורות. כל אור הוא ${word("man", "גבר")}, ` +
-      `${word("woman", "אישה")} או ${word("child", "ילד")} שנרצחו מאז 2022.`;
-  } else {
-    const star = (field) => {
-      const isEst = (est[field] || []).includes(name);
-      if (isEst) usesEstimate = true;
-      return isEst ? "*" : "";
-    };
-    const n = data.victims[name];
-    const women = (data.women || {})[name];
-    const kids = (data.children_under_12 || {})[name];
-    let text = `${n} נרצחו ב-${name}`;
-    if (women != null && kids != null) {
-      const wStar = star("women");
-      const kStar = star("children_under_12");
-      const men = n - women - kids;
-      const mStar = wStar || kStar ? "*" : "";
-      text +=
-        `: ${men}${mStar} ${word("man", "גברים")}, ${women}${wStar} ${word("woman", "נשים")}` +
-        ` ו-${kids}${kStar} ${word("child", "ילדים")}`;
-    }
-    text += ` · ${lit.toLocaleString("en-US")} אורות דולקים`;
-    countEl.innerHTML = text;
-  }
-  estimateNoteEl.textContent = usesEstimate ? "* הערכה לפי המגמה, עד להשלמת הנתון המדויק" : "";
-
-  // הדגשת הספירה החיה כשהמבקר הגיע להיום
   const isToday = stateIndex === STATES.length - 1;
-  liveEl.style.display = isToday ? "block" : "none";
-  liveDateEl.textContent = formatDate(data.updated);
-  demoNoteEl.style.display = DEMO && isToday ? "block" : "none";
+
+  placeYear();
+
+  // שורה קטנה מעל המספרים, בשתי השפות: "נוכחות" כשהמפה שלמה, "היום" ב-2026
+  if (stateIndex === 0) {
+    stateWordEl.innerHTML = `<span class="he">נוכחות</span> · <span class="ar" lang="ar">حضور</span>`;
+  } else if (isToday) {
+    stateWordEl.innerHTML = `<span class="he">היום</span> · <span class="ar" lang="ar">اليوم</span>`;
+  } else {
+    stateWordEl.innerHTML = "";
+  }
+
+  // ב"לפני" מוצגים הסכומים של כל השנים, ובכל שנה המספרים שלה
+  const years = stateIndex === 0 ? STATES.slice(1) : [name];
+  const pick = (field) => years.reduce((sum, y) => sum + ((data[field] || {})[y] || 0), 0);
+  const est = data.estimated || {};
+  const isEstimate = (field) => years.some((y) => (est[field] || []).includes(y));
+
+  const n = pick("victims");
+  const women = pick("women");
+  const kids = pick("children_under_12");
+  const men = n - women - kids;
+  const wStar = isEstimate("women") ? "*" : "";
+  const kStar = isEstimate("children_under_12") ? "*" : "";
+  const mStar = wStar || kStar ? "*" : "";
+
+  let html =
+    row("נרצחו", fmt(n), "قُتلوا", "w-all", "lead") +
+    row("גברים", fmt(men) + mStar, "رجال", "w-man") +
+    row("נשים", fmt(women) + wStar, "نساء", "w-woman") +
+    row("ילדים", fmt(kids) + kStar, "أطفال", "w-child");
+  // "בסך הכול": כמה נרצחו מאז 2022 ועד השנה הנוכחית
+  if (stateIndex > 0) html += row("בסך הכול", fmt(darkCount(stateIndex)), "في المجموع", "", "small");
+  numbersEl.innerHTML = html;
+
+  estimateNoteEl.innerHTML = mStar
+    ? `* <span class="he">הערכה</span> · * <span class="ar" lang="ar">تقدير</span>`
+    : "";
+
+  // התווית "הדמיה" מופיעה רק בהיום, כי רק שם מוצגות רציחות מדומות
+  demoTagEl.style.display = DEMO && isToday ? "block" : "none";
+
+  showNumbers();
+}
+
+// המספרים מופיעים מתחת לשנה. השנה עצמה לא זזה.
+function showNumbers() {
+  for (const el of [numbersEl, estimateNoteEl]) {
+    el.style.transition = "opacity 0.4s";
+    el.style.opacity = 1;
+  }
+  clearTimeout(hideNumbersTimer);
+  hideNumbersTimer = setTimeout(hideNumbers, NUMBERS_SHOW_MS);
+}
+
+// המספרים נעלמים לאט, והשנה נשארת קבועה במקומה
+function hideNumbers() {
+  for (const el of [numbersEl, estimateNoteEl]) {
+    el.style.transition = "opacity 1.2s";
+    el.style.opacity = 0;
+  }
 }
 
 // ---------- מצלמה ----------
@@ -634,7 +806,7 @@ async function startCamera() {
   if (cameraBusy) return;
   cameraBusy = true;
   try {
-    statusEl.textContent = "המצלמה נטענת…";
+    statusEl.innerHTML = `<span class="he">המצלמה נטענת…</span>`;
     if (video.srcObject) video.srcObject.getTracks().forEach((t) => t.stop());
     // זיהוי הפנים נטען במקביל לפתיחת המצלמה
     const [stream] = await Promise.all([openCamera(), loadDetector()]);
@@ -648,7 +820,9 @@ async function startCamera() {
     }
   } catch (e) {
     console.warn("המצלמה לא זמינה", e);
-    statusEl.textContent = "המצלמה לא מגיבה. סגרו תוכנות אחרות שמשתמשות במצלמה ולחצו R · או חיצים במקלדת";
+    // הודעה קצרה, כדי שלא תיחתך בפינה
+    statusEl.innerHTML =
+      `<span class="he">המצלמה לא מגיבה · R לניסיון חוזר</span> · <span class="ar" lang="ar">الكاميرا لا تستجيب</span>`;
   }
   cameraBusy = false;
   if (video.srcObject) updateStatus();
@@ -694,8 +868,9 @@ function detectLoop() {
 }
 
 function updateStatus() {
-  if (manual) statusEl.textContent = "מצב ידני · C לחזרה למצלמה";
-  else if (detector && video.srcObject && !cameraBusy) statusEl.textContent = "● המצלמה מודדת את המרחק שלך מהמסך";
+  if (manual) statusEl.innerHTML = `<span class="he">מצב ידני · C לחזרה למצלמה</span>`;
+  else if (detector && video.srcObject && !cameraBusy)
+    statusEl.innerHTML = `● <span class="he">המצלמה מודדת</span> · <span class="ar" lang="ar">الكاميرا تقيس</span>`;
 }
 
 function updateDebug(raw) {
@@ -718,6 +893,9 @@ function start() {
   startEl.style.display = "none";
   document.body.classList.add("running");
   document.documentElement.requestFullscreen?.().catch(() => {});
+  // הלחיצה על מסך הפתיחה מאפשרת לדפדפן להשמיע את פעימות הלב
+  initAudio();
+  audio?.ac.resume();
   startCamera();
 }
 
