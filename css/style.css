@@ -39,6 +39,16 @@ body.running { cursor: none; }
 
 /* השנה עצמה מצוירת על הקנבס, מאחורי המפה: ראו YEAR ב-js/main.js */
 
+/* "נוכחות · حضور" או "היום · اليوم": שורה קטנה מעל המספרים, שנשארת על המסך */
+#state-word {
+  font-size: 1.9vw;
+  letter-spacing: 0.03em;
+  color: #C9C7C1;
+  white-space: nowrap;
+}
+
+#state-word:empty { display: none; }
+
 /* המספרים: שלוש עמודות. עברית מימין, המספר באמצע, ערבית משמאל */
 #numbers {
   display: grid;

@@ -25,16 +25,33 @@ const FACE_STEPS = {
   "2026": 0.21,
 };
 
-// הספירה החיה של היום: כל רצח חדש מדליק את אור הנרצח בהבזק, ממתין 2 שניות, ומכבה אותו.
-// ההבזק שונה מהאורות שכבו עד 2026: נדלק בבת אחת, מתנפח, שולח גל הדף על המפה, ומשאיר גחלת.
+// הספירה החיה של היום: כל רצח חדש הוא לב שנעצר.
+// נשמעות ארבע פעימות לב, מהחזקה לחלשה, וכל אחת מגיעה קצת יותר מאוחר מהקודמת.
+// האור של הנרצח פועם יחד איתן, ונכבה עם הפעימה האחרונה.
+const HEART = {
+  bpm: 42,                      // קצב ההתחלה: 42 פעימות בדקה
+  beats: [1, 0.55, 0.27, 0.1],  // עוצמת כל פעימה, מהחזקה לחלשה
+  slowDown: 1.22,               // כל פעימה מגיעה קצת יותר מאוחר מהקודמת
+  volume: 1,                    // עוצמת הסאונד, מ-0 עד 1 (1 = מקסימום)
+  fadeOut: 1200,                // כמה זמן (באלפיות שנייה) האור נכבה אחרי הפעימה האחרונה
+};
+
 const FLASH = {
-  rise: 60,      // נדלק כמעט מיד
-  hold: 2000,    // דולק שתי שניות
-  fall: 300,     // כבה מהר
-  ember: 4000,   // גחלת עמומה שנשארת אחרי הכיבוי
-  ring: 1800,    // משך גל ההדף
+  ring: 1800,    // משך גל ההדף, רק עם הפעימה הראשונה
   gap: 1200,     // הפסקה בין כמה רציחות אמיתיות שמגיעות יחד
 };
+
+// מתי מגיעה כל פעימה (באלפיות שנייה מתחילת הרגע), ובאיזו עוצמה
+const HEART_TIMES = (() => {
+  let gap = 60000 / HEART.bpm;
+  let t = 0;
+  return HEART.beats.map((amp) => {
+    const beat = { t, amp };
+    t += gap;
+    gap *= HEART.slowDown;
+    return beat;
+  });
+})();
 
 // מצב הדמיה: עד שהעבודה מחוברת למקור נתונים חי, מוצגות ב"היום" רציחות מדומות,
 // הבזק אחד כל 10 שניות, ועל המסך כתוב "הדמיה".
@@ -90,6 +107,7 @@ let needsDraw = true;
 
 const canvas = document.getElementById("map");
 const ctx = canvas.getContext("2d");
+const stateWordEl = document.getElementById("state-word");
 const numbersEl = document.getElementById("numbers");
 const liveEl = document.getElementById("live");
 const estimateNoteEl = document.getElementById("estimate-note");
@@ -244,12 +262,81 @@ let flashes = [];       // הבזקים פעילים: { x, y, kind, start }
 let pendingPulses = []; // אורות של נרצחים חדשים שעוד לא הוצגו למבקר
 let nextDemoAt = 0;
 
-const flashLength = () => FLASH.rise + FLASH.hold + FLASH.fall;
+const flashLength = () => HEART_TIMES[HEART_TIMES.length - 1].t + HEART.fadeOut;
 const isToday = () => stateIndex === STATES.length - 1;
 
 function addFlash(x, y, kind, start) {
   flashes.push({ x, y, kind, start });
+  playHeart(start);
   needsDraw = true;
+}
+
+// ---------- הסאונד: פעימות לב ----------
+// הצליל נוצר בדפדפן, בלי קובץ שמע. הדפדפן מאפשר להשמיע קול רק אחרי לחיצה,
+// ולכן הסאונד מופעל בלחיצה על מסך הפתיחה.
+let audio = null;
+
+function initAudio() {
+  if (audio) return;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  const ac = new AC();
+  const master = ac.createGain();
+  master.gain.value = HEART.volume;
+  master.connect(ac.destination);
+  // מעט הד, כדי שהלב יישמע בתוך החדר
+  const len = ac.sampleRate * 1.6;
+  const ir = ac.createBuffer(2, len, ac.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = ir.getChannelData(ch);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 4);
+  }
+  const verb = ac.createConvolver();
+  verb.buffer = ir;
+  const wet = ac.createGain();
+  wet.gain.value = 0.12;
+  verb.connect(wet).connect(master);
+  audio = { ac, master, verb };
+}
+
+// מכה אחת: צליל נמוך ועמום שיורד בגובה, עם מעט רעש של גוף
+function knock(t, amp, f1, f2, dur) {
+  const { ac, master, verb } = audio;
+  const muffle = ac.createBiquadFilter();
+  muffle.type = "lowpass";
+  muffle.frequency.value = 180;
+  muffle.connect(master);
+  muffle.connect(verb);
+  const osc = ac.createOscillator();
+  const g = ac.createGain();
+  osc.frequency.setValueAtTime(f1, t);
+  osc.frequency.exponentialRampToValueAtTime(f2, t + dur * 0.7);
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(amp, t + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  osc.connect(g).connect(muffle);
+  osc.start(t);
+  osc.stop(t + dur + 0.05);
+  const buf = ac.createBuffer(1, ac.sampleRate * 0.08, ac.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3);
+  const noise = ac.createBufferSource();
+  const ng = ac.createGain();
+  noise.buffer = buf;
+  ng.gain.value = amp * 0.35;
+  noise.connect(ng).connect(muffle);
+  noise.start(t);
+}
+
+// ארבע פעימות "לאב-דאב", שמתחילות ברגע שהאור של הנרצח נדלק
+function playHeart(startMs) {
+  if (!audio) return;
+  const t0 = audio.ac.currentTime + Math.max(0, (startMs - performance.now()) / 1000);
+  for (const { t, amp } of HEART_TIMES) {
+    const at = t0 + t / 1000;
+    knock(at, amp, 62, 38, 0.26);              // "לאב": נמוך ועמוק
+    knock(at + 0.2, amp * 0.62, 74, 44, 0.18); // "דאב": קצר וחלש יותר
+  }
 }
 
 // כשהמבקר הגיע להיום, כל אור חדש מבזיק, אחד אחרי השני
@@ -315,21 +402,22 @@ function mix(a, b, t) {
   return a.map((v, i) => Math.round(v + (b[i] - v) * t));
 }
 
+// מצב האור ברגע מסוים: הוא פועם עם כל פעימת לב, נחלש איתן, ונכבה אחרי האחרונה
 function flashState(f, now) {
   const t = now - f.start;
-  const { rise, hold, fall, ember } = FLASH;
   if (t < 0) return null;
-  if (t < rise) return { t, b: t / rise, s: 1 + 1.6 * (t / rise), hot: true };
-  if (t < rise + hold) return { t, b: 1, s: 2.6 - 0.6 * ((t - rise) / hold), hot: true };
-  if (t < rise + hold + fall) {
-    const k = (t - rise - hold) / fall;
-    return { t, b: 1 - k, s: 2 - k, hot: true };
-  }
-  if (t < rise + hold + fall + ember) {
-    const k = (t - rise - hold - fall) / ember;
-    return { t, b: 0.3 * (1 - k), s: 1, hot: false }; // גחלת
-  }
-  return { t, done: true };
+  if (t > flashLength()) return { t, done: true };
+  // הפעימה האחרונה שכבר התחילה
+  let i = HEART_TIMES.length - 1;
+  while (i > 0 && HEART_TIMES[i].t > t) i--;
+  const { t: beatAt, amp } = HEART_TIMES[i];
+  const since = t - beatAt;
+  const kick = Math.exp(-since / 320);       // הפעימה: האור מזנק ודועך
+  const attack = Math.min(1, since / 40);    // נדלק כמעט מיד
+  let b = amp * attack * (0.3 + 0.7 * kick); // בין פעימות נשאר זוהר חלש
+  if (i === HEART_TIMES.length - 1) b *= Math.max(0, 1 - since / HEART.fadeOut);
+  const s = 1 + 1.4 * amp * kick * attack;   // האור מתנפח עם כל פעימה
+  return { t, b, s, hot: b > 0.02 };
 }
 
 function draw(now) {
@@ -546,11 +634,9 @@ const YEAR = {
 let yearText = "";
 let yearPos = null;
 
+// מאחורי המפה מציצה רק השנה. ב"נוכחות" לא מציץ כלום: המפה שלמה, ועוד אף אחד לא חסר.
 function yearLabel() {
-  const name = STATES[stateIndex];
-  if (stateIndex === 0) return "לפני | قبل";
-  if (stateIndex === STATES.length - 1) return `${name} | היום اليوم`;
-  return name;
+  return stateIndex === 0 ? "" : STATES[stateIndex];
 }
 
 // הנקודה הגבוהה ביותר של המפה בטור מסוים: שם עובר קצה המפה
@@ -579,7 +665,7 @@ function placeYear() {
 }
 
 function drawYear() {
-  if (!yearPos) return;
+  if (!yearPos || !yearText) return;
   ctx.save();
   ctx.font = `300 ${yearPos.size}px Rubik, Arial, sans-serif`;
   ctx.direction = "rtl";
@@ -598,6 +684,15 @@ function updateLabel() {
   const isToday = stateIndex === STATES.length - 1;
 
   placeYear();
+
+  // שורה קטנה מעל המספרים, בשתי השפות: "נוכחות" כשהמפה שלמה, "היום" ב-2026
+  if (stateIndex === 0) {
+    stateWordEl.innerHTML = `<span class="he">נוכחות</span> · <span class="ar" lang="ar">حضور</span>`;
+  } else if (isToday) {
+    stateWordEl.innerHTML = `<span class="he">היום</span> · <span class="ar" lang="ar">اليوم</span>`;
+  } else {
+    stateWordEl.innerHTML = "";
+  }
 
   // ב"לפני" מוצגים הסכומים של כל השנים, ובכל שנה המספרים שלה
   const years = stateIndex === 0 ? STATES.slice(1) : [name];
@@ -801,6 +896,9 @@ function start() {
   startEl.style.display = "none";
   document.body.classList.add("running");
   document.documentElement.requestFullscreen?.().catch(() => {});
+  // הלחיצה על מסך הפתיחה מאפשרת לדפדפן להשמיע את פעימות הלב
+  initAudio();
+  audio?.ac.resume();
   startCamera();
 }
 
